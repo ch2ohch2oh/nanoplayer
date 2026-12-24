@@ -20,8 +20,10 @@ libraries were built for. `build.sh` writes that version into the app.
 - `Sources/NanoPlayer`
   - `Player`: wraps mpv; all playback state lives here
   - `PlayerView`: layout, menus, pointer and keyboard
-  - `ControlBar`, `Panels`, `Widgets`: the pieces on screen
+  - `StartView`, `NoCoverView`, `ControlBar`, `PlaylistPanel`, `HoverPreview`: the pieces on screen
+  - `Widgets`, `Menus`, `Icon`: buttons, messages, pop-up menus and icons they share
   - `VideoView`, `Thumbnailer`: drawing frames and hover previews
+  - `Store`: recent files and where the app keeps its data
   - `App`: window, menu bar and media keys
 - `Tools/icon.swift`: draws the app icon
 - `Tests/NanoCoreTests`: the plain logic
