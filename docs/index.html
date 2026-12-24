@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>NanoPlayer</title>
+<meta name="description" content="A small, quiet player for movies and music on the Mac. Free and open source.">
+<meta property="og:title" content="NanoPlayer">
+<meta property="og:description" content="Movies and music on your Mac. Nothing in the way.">
+<link rel="icon" href="icon.png">
+<style>
+:root{color-scheme:dark;--black:#090909;--ink:#f6f3ed;--soft:#b5afa4;--gold:#e8d3a6}
+*{box-sizing:border-box;min-width:0;margin:0}
+html{scroll-behavior:smooth}
+body{background:var(--black);color:var(--ink);font:19px/1.5 -apple-system,BlinkMacSystemFont,"Inter","Helvetica Neue",Arial,sans-serif;-webkit-font-smoothing:antialiased;overflow-x:clip}
+img{display:block;max-width:100%;height:auto}
+a{color:var(--gold)}
+h1,h2{font-weight:600;letter-spacing:-.03em;line-height:1.04;text-wrap:balance}
+h1{font-size:clamp(46px,8.4vw,104px)}
+h2{font-size:clamp(36px,5.6vw,68px)}
+p{color:var(--soft);max-width:34em;text-wrap:pretty}
+h1+p,h2+p{font-size:clamp(19px,2vw,24px);margin-top:.8em}
+.band{padding:clamp(80px,12vw,170px) max(5vw,20px)}
+.mid{text-align:center}.mid p{margin-inline:auto}
+.btn{display:inline-block;min-height:48px;padding:11px 26px;border-radius:12px;background:var(--gold);color:#151412;font-weight:600;text-decoration:none}
+.btn:hover{background:#f3e4c2}
+:focus-visible{outline:3px solid var(--gold);outline-offset:5px;border-radius:12px}
+
+/* The app's own cover, as large as the screen */
+header{min-height:100svh;display:grid;grid-template-rows:minmax(230px,46svh) auto;background:linear-gradient(#0b0b0c,#1f1b15 46svh,#0f0e0c 46svh,var(--black))}
+.sky{position:relative;overflow:hidden;border-bottom:1px solid #2b261d}
+.sun{position:absolute;left:50%;bottom:0;width:clamp(230px,34vw,460px);aspect-ratio:2;translate:-50% 0;border-radius:999px 999px 0 0;background:linear-gradient(#dcc899,#a88f60);animation:rise 1.8s cubic-bezier(.2,.7,.2,1)}
+@keyframes rise{from{transform:translateY(70%)}}
+.sea{padding:0 max(5vw,20px) 56px;display:flex;flex-direction:column;align-items:center;text-align:center}
+.sea i{height:5px;border-radius:3px;background:#a88f60;opacity:.36;width:clamp(150px,22vw,300px);margin-top:20px}
+.sea i+i{width:clamp(80px,12vw,160px);opacity:.18;margin-top:16px}
+.sea h1{margin-top:clamp(28px,5vh,60px)}
+.sea .btn{margin-top:32px}
+
+.film{padding-top:clamp(60px,8vw,110px)}
+.film img{width:min(100%,1180px);margin:clamp(44px,6vw,80px) auto 0;filter:drop-shadow(0 40px 90px #e9b87226)}
+
+.music{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,460px);gap:clamp(40px,8vw,120px);align-items:center;max-width:1240px;margin:auto}
+#player{position:relative;display:block;width:100%;aspect-ratio:1;padding:0;border:0;background:none;cursor:pointer;transition:aspect-ratio .5s cubic-bezier(.3,.8,.2,1);overflow:hidden;border-radius:4% }
+#player img{position:absolute;inset:0;width:100%;transition:opacity .3s}
+#player img+img{opacity:0}
+#player.mini{aspect-ratio:400/125}
+#player.mini img{opacity:0}#player.mini img+img{opacity:1}
+.stage{aspect-ratio:1;display:grid;align-items:center}
+.stage+p{font-size:16px;text-align:center;margin:18px auto 0}
+
+.start{background:#12110f}
+.start img{width:min(100%,880px);margin:clamp(44px,6vw,80px) auto 0}
+
+.no{max-width:1240px;margin:auto}
+.no h2 span{display:block;color:#6f695f}
+.no h2 span:last-of-type{color:var(--ink)}
+.no p{margin-top:1.4em;font-size:clamp(19px,2vw,24px)}
+
+dl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:44px 28px;max-width:1000px;margin:clamp(44px,6vw,80px) auto 0;text-align:center}
+dt{font-size:34px;font-weight:600;color:var(--gold);letter-spacing:-.01em}
+dd{color:var(--soft)}
+
+.get{background:var(--gold);color:#151412}
+.get p{color:#4a4130}
+.get pre{width:min(100%,620px);margin:36px auto;padding:22px 24px;border-radius:14px;background:#151412;color:var(--gold);text-align:left;overflow-x:auto;font:15px/1.8 ui-monospace,Menlo,monospace}
+.get .btn{background:#151412;color:var(--gold)}.get .btn:hover{background:#2a261f}
+.get :focus-visible{outline-color:#151412}
+footer{display:flex;flex-wrap:wrap;gap:6px 28px;justify-content:center;padding:36px 20px;font-size:14px;color:var(--soft)}
+footer a{color:inherit}
+@media(max-width:820px){dl{grid-template-columns:repeat(2,minmax(0,1fr))}dt{font-size:26px}dd{font-size:17px}.music{grid-template-columns:minmax(0,1fr)}.stage{width:min(100%,460px);margin:auto}.music .words{text-align:center}.music .words p{margin-inline:auto}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+</style>
+</head>
+<body>
+<header>
+  <div class="sky" aria-hidden="true"><div class="sun"></div></div>
+  <div class="sea">
+    <i></i><i></i>
+    <h1>NanoPlayer</h1>
+    <p>Movies and music on your Mac. <span style="display:inline-block">Nothing in the way.</span></p>
+    <a class="btn" href="#get">Get NanoPlayer</a>
+  </div>
+</header>
+
+<main>
+<section class="band film mid">
+  <h2>Watch the movie.</h2>
+  <p>The controls come when you move the pointer, and leave when you don’t.</p>
+  <img src="film.png" width="1920" height="1080" alt="A film at sunset playing in NanoPlayer, with the timeline and buttons along the bottom">
+</section>
+
+<section class="band">
+  <div class="music">
+    <div class="words">
+      <h2>Hear the song.</h2>
+      <p>No cover? It gets a small gold sun, dim enough for a dark room. Need the space? One click, and it’s out of your way.</p>
+    </div>
+    <div>
+      <div class="stage">
+        <button id="player" aria-label="Shrink to the mini player">
+          <img src="music.png" width="800" height="800" alt="">
+          <img src="mini.png" width="800" height="250" alt="">
+        </button>
+      </div>
+      <p id="tip">Click the player to shrink it.</p>
+    </div>
+  </div>
+</section>
+
+<section class="band start mid">
+  <h2>Pick up where you left off.</h2>
+  <p>Close a film halfway. Open it next week. It remembers.</p>
+  <img src="start.png" width="1440" height="960" loading="lazy" alt="The start screen, listing recent songs and films, with the time left on the unfinished ones">
+</section>
+
+<section class="band">
+  <div class="no">
+    <h2><span>No account.</span><span>No library to tidy.</span><span>No settings window.</span><span>Just press play.</span></h2>
+    <p>Drop in a file, a folder or a link. It plays nearly every format, because underneath is mpv, one of the best players there is.</p>
+  </div>
+</section>
+
+<section class="band mid" style="padding-top:0">
+  <h2>Your hands already know it.</h2>
+  <dl>
+    <div><dt>Space</dt><dd>Play and pause</dd></div>
+    <div><dt>Hold Space</dt><dd>Twice as fast, until you let go</dd></div>
+    <div><dt>← →</dt><dd>Five seconds back or forward</dd></div>
+    <div><dt>F</dt><dd>Full screen</dd></div>
+    <div><dt>T</dt><dd>Stay on top of other windows</dd></div>
+    <div><dt>⇧ ⌘ M</dt><dd>Mini player</dd></div>
+  </dl>
+</section>
+
+<section class="band get mid" id="get">
+  <h2>Free. And yours to change.</h2>
+  <p>There’s no download yet, so you build it yourself. You need an Apple silicon Mac with Xcode.</p>
+<pre tabindex="0" aria-label="Commands to build NanoPlayer">git clone https://github.com/ch2ohch2oh/nanoplayer
+cd nanoplayer
+./build.sh
+open dist/NanoPlayer.app</pre>
+  <a class="btn" href="https://github.com/ch2ohch2oh/nanoplayer">See the code on GitHub</a>
+</section>
+</main>
+
+<footer><span>MIT license</span><a href="https://mpv.io">Built on mpv</a><span>The film and songs shown are made up.</span></footer>
+
+<script>
+{
+  const player = document.getElementById('player'), tip = document.getElementById('tip');
+  player.onclick = () => {
+    const mini = player.classList.toggle('mini');
+    player.setAttribute('aria-label', mini ? 'Grow to the full music window' : 'Shrink to the mini player');
+    tip.textContent = mini ? 'Click again to bring it back.' : 'Click the player to shrink it.';
+  };
+}
+</script>
+</body>
+</html>
