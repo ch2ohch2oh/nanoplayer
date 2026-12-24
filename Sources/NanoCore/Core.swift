@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 
 public enum TimeCode {
@@ -26,6 +27,23 @@ public enum Resume {
     /// Whether a position is worth coming back to: not barely started, and not basically done.
     public static func isWorthKeeping(time: Double, duration: Double, ended: Bool) -> Bool {
         !ended && time > 10 && time <= duration - max(5, duration * 0.02)
+    }
+}
+
+/// The music window is either a square, so covers are never cropped, or a slim mini player.
+public enum MusicWindow {
+    public static let smallest: CGFloat = 320, miniHeight: CGFloat = 114
+    private static let shortest: CGFloat = 200
+
+    public static func isMini(height: CGFloat) -> Bool { height < shortest }
+
+    /// The size to use when a drag that began at `start` asks for `wanted`.
+    public static func size(wanted: CGSize, start: CGSize) -> CGSize {
+        if isMini(height: wanted.height) { return CGSize(width: max(smallest, wanted.width), height: miniHeight) }
+        // The edge being dragged decides. Out of the mini player, the square takes whichever is larger.
+        let byHeight = abs(wanted.height - start.height) > abs(wanted.width - start.width)
+        let side = isMini(height: start.height) ? max(wanted.width, wanted.height) : byHeight ? wanted.height : wanted.width
+        return CGSize(width: max(smallest, side), height: max(smallest, side))
     }
 }
 

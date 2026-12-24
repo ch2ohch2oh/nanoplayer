@@ -266,8 +266,10 @@ final class ControlBar: NSView, NSTextFieldDelegate {
         var x = side - 6
         volume.frame = NSRect(x: x, y: sy, width: small, height: small)
         x += small
-        volumeSlider.frame = NSRect(x: x, y: sy, width: 76 * k, height: small)
-        x += (volumeSlider.isOpen ? 76 * k : 0) + 6
+        // Shorter in a narrow window, so it never slides under the playback buttons.
+        let slider = max(40, min(76 * k, (previous.isHidden ? play : previous).frame.minX - x))
+        volumeSlider.frame = NSRect(x: x, y: sy, width: slider, height: small)
+        x += (volumeSlider.isOpen ? slider : 0) + 6
         if !tracks.isHidden { tracks.frame = NSRect(x: x, y: sy, width: small, height: small) }
         // What the ⋯ menu changed shows beside it.
         x = w - side + 6

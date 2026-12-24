@@ -19,6 +19,11 @@ let package = Package(
             ]
         ),
         .testTarget(name: "NanoCoreTests", dependencies: ["NanoCore"]),
+        .testTarget(
+            name: "NanoPlayerTests",
+            dependencies: ["NanoPlayer"],
+            linkerSettings: [.unsafeFlags(["-Xlinker", "-rpath", "-Xlinker", deps])]
+        ),
     ],
     swiftLanguageVersions: [.v5]
 )

@@ -59,6 +59,8 @@ final class NoCoverView: NSView {
     private let reflections = [CALayer(), CALayer()]
     private let name = label("", 22, .semibold, NSColor(white: 1, alpha: 0.94)), detail = label("", 13, .regular, NSColor(white: 1, alpha: 0.65))
     private var title = ""
+    /// Only the water, as a quiet background for the mini player.
+    var mini = false { didSet { if mini != oldValue { needsLayout = true } } }
 
     init() {
         super.init(frame: .zero)
@@ -107,15 +109,20 @@ final class NoCoverView: NSView {
         name.frame = NSRect(x: 18, y: detail.isHidden ? bottom : bottom + 20, width: w, height: h)
 
         // The horizon rises for a long title, so the reflections never run into it.
-        let horizon = max(206, name.frame.maxY + 44).rounded(), r: CGFloat = 40, x = bounds.midX
+        // Everything grows with the window; at 400 points the sun is 80 wide.
+        let k = bounds.height / 400, r = 40 * k, x = bounds.midX
+        let horizon = mini ? bounds.height : max(206 * k, name.frame.maxY + 44).rounded()
+        name.isHidden = mini
+        detail.isHidden = mini || detail.stringValue.isEmpty
+        for l in [sun] + reflections { l.isHidden = mini }
         CATransaction.begin(); CATransaction.setDisableActions(true)
         sky.frame = CGRect(x: 0, y: horizon, width: bounds.width, height: max(0, bounds.height - horizon))
         water.frame = CGRect(x: 0, y: 0, width: bounds.width, height: horizon)
         sun.frame = CGRect(x: x - r, y: horizon - r, width: 2 * r, height: 2 * r)
         sun.cornerRadius = r
         for (l, (drop, width)) in zip(reflections, [(13, 52), (23, 28)] as [(CGFloat, CGFloat)]) {
-            l.frame = CGRect(x: x - width / 2, y: horizon - drop, width: width, height: 3)
-            l.cornerRadius = 1.5
+            l.frame = CGRect(x: x - width * k / 2, y: horizon - drop * k, width: width * k, height: 3 * k)
+            l.cornerRadius = 1.5 * k
         }
         CATransaction.commit()
     }

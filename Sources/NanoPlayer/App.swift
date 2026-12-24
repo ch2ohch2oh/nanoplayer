@@ -4,22 +4,26 @@ import NanoCore
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelegate, NSMenuItemValidation {
-    private let player = Player()
-    private var view: PlayerView!
-    private var window: NSWindow!
+    let player = Player()
+    private(set) var view: PlayerView!
+    private(set) var window: NSWindow!
     private var awake: NSObjectProtocol?
     private let recentMenu = NSMenu(title: "Open Recent")
     private var rightClickMenu: NSMenu?
     private var frameAfterFullScreen = false
 
     func applicationDidFinishLaunching(_ n: Notification) {
-        makeWindow()
+        setUp()
         makeMenus()
         remoteCommands()
-        player.onEvent = { [weak self] in self?.handle($0) }
         window.makeKeyAndOrderFront(nil)
         view.focus()
         NSApp.activate(ignoringOtherApps: true)
+    }
+    /// Everything but showing itself, which is all the tests need.
+    func setUp() {
+        makeWindow()
+        player.onEvent = { [weak self] in self?.handle($0) }
     }
     func application(_ a: NSApplication, open urls: [URL]) {
         // Finder can deliver files before launch has finished.
@@ -51,6 +55,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             self.window.toggleFullScreen(nil)
         }
         view.contextMenu = { [weak self] in self?.contextMenu() }
+        view.onMini = { [weak self] in self?.toggleMini() }
         view.onKeepOnTop = { [weak self] in
             guard let self else { return }
             let on = self.window.level != .floating
@@ -66,14 +71,63 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         if frameAfterFullScreen { frameAfterFullScreen = false; sizeWindow() }
     }
 
+    // MARK: Music window size
+
+    private var dragStart = NSSize.zero
+    func windowWillStartLiveResize(_ n: Notification) { dragStart = window.frame.size }
+    func windowWillResize(_ w: NSWindow, to wanted: NSSize) -> NSSize {
+        guard view.mode == .audio, window.inLiveResize else { return wanted }
+        return fitting(MusicWindow.size(wanted: wanted, start: dragStart))
+    }
+    func windowDidEndLiveResize(_ n: Notification) { rememberMusicSize() }
+    /// The green button switches between the two shapes; music has no use for full screen.
+    func windowShouldZoom(_ w: NSWindow, toFrame f: NSRect) -> Bool {
+        guard view.mode == .audio else { return true }
+        toggleMini()
+        return false
+    }
+
+    private func fitting(_ s: NSSize) -> NSSize {
+        guard !MusicWindow.isMini(height: s.height), let room = (window.screen ?? NSScreen.main)?.visibleFrame else { return s }
+        let side = min(s.width, room.width, room.height)
+        return NSSize(width: side, height: side)
+    }
+    private func musicSize(mini: Bool) -> NSSize {
+        let d = UserDefaults.standard
+        let width = max(MusicWindow.smallest, d.object(forKey: mini ? "miniWidth" : "musicSide") as? Double ?? 400)
+        return mini ? NSSize(width: width, height: MusicWindow.miniHeight) : fitting(NSSize(width: width, height: width))
+    }
+    private func rememberMusicSize() {
+        guard view.mode == .audio else { return }
+        let mini = MusicWindow.isMini(height: window.frame.height)
+        UserDefaults.standard.set(mini, forKey: "mini")
+        UserDefaults.standard.set(Double(window.frame.width), forKey: mini ? "miniWidth" : "musicSide")
+    }
+    @objc func toggleMini() {
+        guard view.mode == .audio else { return }
+        let old = window.frame, size = musicSize(mini: !view.mini)
+        // The top left corner stays put, unless that would push the window off the screen.
+        move(to: NSRect(x: old.minX, y: old.maxY - size.height, width: size.width, height: size.height))
+        rememberMusicSize()
+    }
+
+    private func move(to frame: NSRect) {
+        let screen = (window.screen ?? NSScreen.main!).visibleFrame
+        var f = frame
+        f.origin.x = max(screen.minX, min(f.minX, screen.maxX - f.width))
+        f.origin.y = max(screen.minY, min(f.minY, screen.maxY - f.height))
+        window.setFrame(f, display: true, animate: window.isVisible && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
+    }
+
     private func sizeWindow() {
         guard !view.isFullScreen else { frameAfterFullScreen = true; return }
         let screen = (window.screen ?? NSScreen.main!).visibleFrame
         var size: NSSize
         window.resizeIncrements = NSSize(width: 1, height: 1)
+        window.collectionBehavior = view.mode == .audio ? .fullScreenNone : .fullScreenPrimary
         switch view.mode {
         case .start: size = NSSize(width: 720, height: 450)
-        case .audio: size = NSSize(width: 400, height: 400)
+        case .audio: size = musicSize(mini: UserDefaults.standard.bool(forKey: "mini"))
         case .video:
             let v = player.videoSize
             guard v.width > 0 else { return }
@@ -86,13 +140,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             if size.width >= 520, size.height >= 292 { window.contentAspectRatio = size }
             size = NSSize(width: max(520, size.width), height: max(292, size.height))
         }
-        if view.mode == .audio { window.styleMask.remove(.resizable) } else { window.styleMask.insert(.resizable) }
-        window.minSize = view.mode == .audio ? size : NSSize(width: 520, height: 292)
+        window.minSize = view.mode == .audio ? NSSize(width: MusicWindow.smallest, height: MusicWindow.miniHeight) : NSSize(width: 520, height: 292)
         let old = window.frame
-        var f = NSRect(x: old.midX - size.width / 2, y: old.midY - size.height / 2, width: size.width, height: size.height)
-        f.origin.x = max(screen.minX, min(f.minX, screen.maxX - f.width))
-        f.origin.y = max(screen.minY, min(f.minY, screen.maxY - f.height))
-        window.setFrame(f, display: true, animate: window.isVisible && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
+        move(to: NSRect(x: old.midX - size.width / 2, y: old.midY - size.height / 2, width: size.width, height: size.height))
         view.focus()
     }
 
@@ -185,6 +235,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     @objc private func tracks() { view.toggle(.tracks) }
     @objc private func closeFile() { player.close() }
     @objc private func showInFinder() { if player.isLocal, let u = player.url { NSWorkspace.shared.activateFileViewerSelecting([u]) } }
+    @objc private func setSpeed(_ i: NSMenuItem) { player.setSpeed(i.representedObject as! Double) }
+    @objc private func setEnd(_ i: NSMenuItem) { player.setEndMode(EndMode(rawValue: i.representedObject as! String)!) }
     @objc private func addSubs() { view.addSubtitles() }
 
     func validateMenuItem(_ i: NSMenuItem) -> Bool {
@@ -197,6 +249,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             return player.hasFile
         }
         if i.action == #selector(tracks) || i.action == #selector(addSubs) { return view.mode == .video }
+        if i.action == #selector(toggleMini) { i.state = view.mini ? .on : .off; return view.mode == .audio }
         if i.action == #selector(closeFile) { return player.hasFile }
         return true
     }
@@ -238,7 +291,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     }
 
     /// Only what applies right now, so it stays short.
-    private func contextMenu() -> NSMenu {
+    func contextMenu() -> NSMenu {
         let m = NSMenu(), line = NSMenuItem.separator
         m.delegate = self
         let video = view.mode == .video
@@ -249,6 +302,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             if player.queue.count > 1 { [k("Previous File", "b"), k("Next File", "n"), k("Playlist", "p")].forEach(m.addItem) }
             m.addItem(line())
             if video { [item("Subtitles and Audio", #selector(tracks), target: self), k("Take Screenshot", "S"), k("Full Screen", "f")].forEach(m.addItem) }
+            if view.mini {
+                // The only way to reach these there, as the pop-up doesn't fit.
+                func choices(_ title: String, _ items: [NSMenuItem]) {
+                    let top = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+                    top.submenu = NSMenu()
+                    items.forEach(top.submenu!.addItem)
+                    m.addItem(top)
+                }
+                func choice(_ t: String, _ a: Selector, _ value: Any, on: Bool) -> NSMenuItem {
+                    let i = item(t, a, target: self)
+                    i.representedObject = value
+                    i.state = on ? .on : .off
+                    return i
+                }
+                choices("Speed", [0.75, 1, 1.25, 1.5, 2].map { choice(Speed.label($0), #selector(setSpeed), $0, on: abs(player.speed - $0) < 0.001) })
+                choices("When This Ends", EndMode.allCases.map { choice($0.label, #selector(setEnd), $0.rawValue, on: player.endMode == $0) })
+            }
+            if view.mode == .audio { m.addItem(item("Mini Player", #selector(toggleMini), "m", [.command, .shift], target: self)) }
         }
         m.addItem(k("Keep on Top", "t"))
         if view.mode != .start {
@@ -290,7 +361,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
                           k("Volume Up", arrow(NSUpArrowFunctionKey)), k("Volume Down", arrow(NSDownArrowFunctionKey)), k("Mute", "m")])
         menu("Tracks", [item("Subtitles and Audio", #selector(tracks), target: self), item("Add Subtitle File…", #selector(addSubs), target: self), line(),
                         k("Next Subtitles", "s"), k("Next Audio Track", "a")])
-        menu("Window", [item("Minimize", #selector(NSWindow.performMiniaturize(_:)), "m"), k("Full Screen", "f"), k("Keep on Top", "t")])
+        menu("Window", [item("Minimize", #selector(NSWindow.performMiniaturize(_:)), "m"), item("Mini Player", #selector(toggleMini), "m", [.command, .shift], target: self),
+                        k("Full Screen", "f"), k("Keep on Top", "t")])
         NSApp.mainMenu = main
     }
 }

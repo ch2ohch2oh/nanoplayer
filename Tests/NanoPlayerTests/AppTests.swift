@@ -1,0 +1,201 @@
+import AVFoundation
+import AppKit
+import XCTest
+@testable import NanoPlayer
+
+/// Runs the real app on real files, without sound and without showing its window.
+@MainActor
+final class AppTests: XCTestCase {
+    private static let dir = FileManager.default.temporaryDirectory.appendingPathComponent("nano-tests-\(UUID().uuidString)")
+    private static var app: AppDelegate!
+    private static var messages: [Player.Event] = []
+
+    private var app: AppDelegate { Self.app }
+    private var player: Player { app.player }
+    private func file(_ name: String) -> URL { Self.dir.appendingPathComponent(name) }
+
+    // Not async: those run on the main queue, which would hold up the player's own events.
+    override func setUpWithError() throws {
+        try MainActor.assumeIsolated {
+            if Self.app == nil { try Self.launch() }
+            Self.messages = []
+        }
+    }
+    override func tearDownWithError() throws {
+        try MainActor.assumeIsolated {
+            player.setEndMode(.next)
+            player.close()
+            try wait("the start screen") { self.app.view.mode == .start }
+        }
+    }
+    override class func tearDown() {
+        super.tearDown()
+        for k in ["endMode", "mini", "miniWidth", "musicSide", "recents", "volume"] { UserDefaults.standard.removeObject(forKey: k) }
+        try? FileManager.default.removeItem(at: dir)
+    }
+
+    private static func launch() throws {
+        for d in ["data", "music", "video", "broken", "shots"] {
+            try FileManager.default.createDirectory(at: dir.appendingPathComponent(d), withIntermediateDirectories: true)
+        }
+        try tone(dir.appendingPathComponent("music/1.wav"))
+        try tone(dir.appendingPathComponent("music/2.wav"))
+        try film(dir.appendingPathComponent("video/film.mp4"))
+        try Data("not a video".utf8).write(to: dir.appendingPathComponent("broken/1 bad.mp4"))
+        try tone(dir.appendingPathComponent("broken/2 good.wav"))
+
+        setenv("NANO_DATA", dir.appendingPathComponent("data").path, 1)
+        _ = NSApplication.shared
+        app = AppDelegate()
+        app.setUp()
+        app.player.set("ao", "null")
+        let handle = app.player.onEvent
+        app.player.onEvent = { messages.append($0); handle($0) }
+    }
+
+    private struct TimedOut: Error {}
+    private func wait(_ what: String, line: UInt = #line, _ done: () -> Bool) throws {
+        let end = Date() + 5
+        while !done() {
+            guard Date() < end else { XCTFail("Waited too long for \(what)", line: line); throw TimedOut() }
+            RunLoop.main.run(until: Date() + 0.02)
+        }
+    }
+    private func open(_ name: String, line: UInt = #line) throws {
+        player.open([file(name)])
+        try wait("\(name) to play", line: line) { self.player.path == self.file(name).path && self.player.isPlaying && self.player.time > 0 }
+    }
+    private func shot() throws -> String? {
+        Self.messages = []
+        player.screenshot()
+        var result: String??
+        try wait("the screenshot") {
+            for case .screenshot(let folder) in Self.messages { result = .some(folder) }
+            return result != nil
+        }
+        return result!
+    }
+
+    // MARK: Tests
+
+    func testScreenshot() throws {
+        try open("video/film.mp4")
+        let normal = try XCTUnwrap(player.string("screenshot-directory"))
+        XCTAssertEqual(normal, FileManager.default.urls(for: .desktopDirectory, in: .userDomainMask)[0].path)
+
+        // Not on the real Desktop.
+        defer { player.set("screenshot-directory", normal) }
+        player.set("screenshot-directory", file("shots").path)
+        XCTAssertEqual(try shot(), "shots")
+        let saved = try FileManager.default.contentsOfDirectory(atPath: file("shots").path)
+        XCTAssertEqual(saved.count, 1)
+        XCTAssertFalse(saved[0].contains(":"))
+
+        player.set("screenshot-directory", "/dev/null/nowhere")
+        XCTAssertNil(try shot(), "a failed screenshot must not be reported as saved")
+    }
+
+    func testSpeedStaysInItsFolder() throws {
+        try open("music/1.wav")
+        player.setSpeed(1.5)
+        try wait("the speed") { self.player.speed == 1.5 }
+        try open("music/2.wav")
+        XCTAssertEqual(player.speed, 1.5)
+        try open("video/film.mp4")
+        try wait("normal speed") { self.player.speed == 1 }
+    }
+
+    func testMusicWindow() throws {
+        try open("music/1.wav")
+        try wait("the music window") { self.app.view.mode == .audio }
+        XCTAssertEqual(app.window.frame.width, app.window.frame.height)
+        XCTAssertFalse(app.contextMenu().items.contains { $0.title == "Speed" })
+        let side = app.window.frame.width
+
+        app.toggleMini()
+        app.view.layoutSubtreeIfNeeded()
+        XCTAssertTrue(app.view.mini)
+        XCTAssertEqual(app.window.frame.height, 114)
+        let items = app.contextMenu().items
+        for title in ["Speed", "When This Ends", "Mini Player"] { XCTAssertTrue(items.contains { $0.title == title }, title) }
+
+        // It comes back the way it was left, also after a video.
+        try open("video/film.mp4")
+        try wait("the video window") { self.app.view.mode == .video && self.app.window.frame.height > 200 }
+        XCTAssertFalse(app.view.mini)
+        try open("music/1.wav")
+        try wait("the mini player") { self.app.view.mode == .audio && self.app.window.frame.height == 114 }
+
+        app.toggleMini()
+        app.view.layoutSubtreeIfNeeded()
+        XCTAssertFalse(app.view.mini)
+        XCTAssertEqual(app.window.frame.size, NSSize(width: side, height: side))
+    }
+
+    func testPlaylistOpensUpTheMiniPlayer() throws {
+        try open("music/1.wav")
+        try wait("both songs") { self.player.queue.count == 2 && self.app.view.mode == .audio }
+        app.toggleMini()
+        app.view.layoutSubtreeIfNeeded()
+        app.view.togglePlaylist()
+        XCTAssertGreaterThan(app.window.frame.height, 200)
+    }
+
+    func testStoppingALoopGoesBack() throws {
+        try open("music/1.wav")
+        player.setEndMode(.stop)
+        player.setEndMode(.loop)
+        player.stopLooping()
+        XCTAssertEqual(player.endMode, .stop)
+    }
+
+    func testBrokenFileStartsNothingElse() throws {
+        player.open([file("broken/1 bad.mp4")])
+        try wait("the error") { Self.messages.contains { if case .failed = $0 { return true }; return false } }
+        RunLoop.main.run(until: Date() + 0.5)
+        XCTAssertFalse(player.isPlaying)
+        XCTAssertNotEqual(player.path, file("broken/2 good.wav").path)
+    }
+
+    func testHoldingSpace() throws {
+        try open("music/1.wav")
+        func space(_ type: NSEvent.EventType) -> NSEvent {
+            NSEvent.keyEvent(with: type, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil,
+                             characters: " ", charactersIgnoringModifiers: " ", isARepeat: false, keyCode: 49)!
+        }
+        app.view.keyDown(with: space(.keyDown))
+        try wait("double speed") { self.player.speed == 2 }
+        app.view.keyUp(with: space(.keyUp))
+        try wait("normal speed") { self.player.speed == 1 }
+        XCTAssertTrue(player.isPlaying, "letting go must not pause")
+    }
+
+    // MARK: Sample files
+
+    private static func tone(_ url: URL) throws {
+        let format = AVAudioFormat(standardFormatWithSampleRate: 8000, channels: 1)!
+        let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 8000 * 60)!
+        buffer.frameLength = buffer.frameCapacity
+        for i in 0..<Int(buffer.frameLength) { buffer.floatChannelData![0][i] = 0.1 * sin(Float(i) * 0.3) }
+        try AVAudioFile(forWriting: url, settings: format.settings).write(from: buffer)
+    }
+    private static func film(_ url: URL) throws {
+        let writer = try AVAssetWriter(outputURL: url, fileType: .mp4)
+        let input = AVAssetWriterInput(mediaType: .video, outputSettings: [AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: 640, AVVideoHeightKey: 360])
+        let frames = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: input, sourcePixelBufferAttributes: nil)
+        writer.add(input)
+        writer.startWriting()
+        writer.startSession(atSourceTime: .zero)
+        var picture: CVPixelBuffer?
+        CVPixelBufferCreate(nil, 640, 360, kCVPixelFormatType_32BGRA, nil, &picture)
+        for second in 0..<60 {
+            while !input.isReadyForMoreMediaData { Thread.sleep(forTimeInterval: 0.005) }
+            frames.append(picture!, withPresentationTime: CMTime(value: Int64(second), timescale: 1))
+        }
+        input.markAsFinished()
+        let done = DispatchSemaphore(value: 0)
+        writer.finishWriting { done.signal() }
+        done.wait()
+        if let error = writer.error { throw error }
+    }
+}

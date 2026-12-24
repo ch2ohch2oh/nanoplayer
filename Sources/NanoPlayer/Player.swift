@@ -456,8 +456,9 @@ enum Store {
     struct Recent: Codable { let path: String; let title: String; let progress: Double; var duration: Double? }
 
     static let directory: URL = {
-        let d = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("NanoPlayer")
+        // The tests keep theirs somewhere else.
+        let d = ProcessInfo.processInfo.environment["NANO_DATA"].map { URL(fileURLWithPath: $0) }
+            ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("NanoPlayer")
         try? FileManager.default.createDirectory(at: d, withIntermediateDirectories: true)
         return d
     }()

@@ -31,6 +31,9 @@ final class PlayerView: NSView {
     var onOpenPanel: () -> Void = {}
     var onFullScreen: () -> Void = {}
     var onKeepOnTop: () -> Void = {}
+    var onMini: () -> Void = {}
+    /// The slim music window: a title, the timeline and the buttons.
+    private(set) var mini = false
     var contextMenu: () -> NSMenu? = { nil }
     /// Keeps the controls and the pointer in place while the right-click menu is up.
     var contextMenuOpen = false { didSet { if !contextMenuOpen { wake() } } }
@@ -98,14 +101,11 @@ final class PlayerView: NSView {
         let audio = m == .audio
         start.isHidden = m != .start
         if m == .start { start.reload() }
-        noCover.isHidden = !(audio && !player.hasCover)
         bar.audio = audio
         playlist.solid = audio
-        bar.showsInfo = audio && player.hasCover
         bar.isHidden = m == .start
         topShade.isHidden = m != .video
-        bottomShade.isHidden = m == .start || (audio && !player.hasCover)
-        titleLabel.isHidden = m != .video
+        arrange()
         player.set("panscan", audio ? "1" : "0")
         raisedSubs = nil
         closePanels()
@@ -113,10 +113,22 @@ final class PlayerView: NSView {
         wake()
     }
 
+    /// Shows what fits this kind of file and this window size.
+    private func arrange() {
+        mini = mode == .audio && MusicWindow.isMini(height: bounds.height)
+        let cover = mode == .audio && player.hasCover && !mini
+        noCover.isHidden = mode != .audio || cover
+        noCover.mini = mini
+        bar.showsInfo = cover
+        bottomShade.isHidden = !(mode == .video || cover)
+        titleLabel.isHidden = !(mode == .video || mini)
+        titleLabel.stringValue = mini && !player.artist.isEmpty ? "\(player.title) · \(player.artist)" : player.title
+    }
+
     func refresh() {
         bar.update(player)
         bar.tick(player)
-        titleLabel.stringValue = player.title
+        arrange()
         noCover.show(title: player.title, artist: player.artist, album: player.album)
         playlist.update(player.queue)
         if let openMenu { build(openMenu, keepScroll: true) }
@@ -137,6 +149,10 @@ final class PlayerView: NSView {
     override func layout() {
         super.layout()
         let b = bounds
+        if mode == .audio, mini != MusicWindow.isMini(height: b.height) {
+            arrange()
+            if mini { closePanels() }
+        }
         bar.scale = isFullScreen && mode == .video ? 1.25 : 1
         bar.fullScreen = isFullScreen
         for v in [video, noCover, start, dropHint] as [NSView] { v.frame = b }
@@ -144,7 +160,9 @@ final class PlayerView: NSView {
         bar.frame = NSRect(x: 0, y: 0, width: b.width, height: h)
         bottomShade.frame = NSRect(x: 0, y: 0, width: b.width, height: h * 1.6)
         topShade.frame = NSRect(x: 0, y: b.height - 64, width: b.width, height: 64)
-        titleLabel.frame = NSRect(x: 90, y: b.height - 25, width: max(0, b.width - 180), height: 17)
+        // Centered, except in the mini player: there the title needs all the room beside the window buttons.
+        titleLabel.alignment = mini ? .left : .center
+        titleLabel.frame = NSRect(x: mini ? 74 : 90, y: b.height - 25, width: max(0, b.width - (mini ? 90 : 180)), height: 17)
         spinner.frame = NSRect(x: b.midX - 16, y: b.midY - 16, width: 32, height: 32)
         // Pop-ups open above the timeline, so it stays visible and usable.
         let panelY = bar.controlsHeight, room = b.height - panelY - 40
@@ -156,7 +174,7 @@ final class PlayerView: NSView {
         playlist.frame = mode == .audio
             ? NSRect(x: 8, y: 84, width: b.width - 16, height: b.height - 84 - 36)
             : NSRect(x: b.width - 336, y: panelY, width: 320, height: min(room, max(120, CGFloat(player.queue.count) * 30 + 50)))
-        banner.place(in: b, top: 44)
+        banner.place(in: b, top: mini ? 4 : 44)
         bar.layoutSubtreeIfNeeded()
         bar.syncHover()
     }
@@ -219,6 +237,8 @@ final class PlayerView: NSView {
     private var panelOpen: Bool { openMenu != nil || !playlist.isHidden }
 
     func toggle(_ m: Menu) {
+        // The mini player has no room for the pop-up, so it gets a real menu.
+        if mini { contextMenu()?.popUp(positioning: nil, at: NSPoint(x: bar.more.frame.minX, y: bar.more.frame.minY - 4), in: bar); return }
         // The playlist and chapters open from ⋯ too, so pressing it again closes them.
         let same = m == .more ? openMenu == .more || openMenu == .chapters || !playlist.isHidden : openMenu == m
         closePanels()
@@ -236,6 +256,7 @@ final class PlayerView: NSView {
         let wasOpen = !playlist.isHidden
         closePanels()
         guard !wasOpen, player.queue.count > 1 else { return }
+        if mini { onMini() }
         playlist.open()
         bar.more.active = true
         needsLayout = true
