@@ -12,7 +12,7 @@ final class PlayerView: NSView {
     private let topShade = Shade(top: true), bottomShade = Shade(top: false)
     private let titleLabel = label("", 13, .semibold)
     let bar = ControlBar()
-    private let popup = MenuPanel(), playlist = PlaylistPanel(), volume = VolumePopover()
+    private let popup = MenuPanel(), playlist = PlaylistPanel()
     private let preview = HoverPreview(), banner = Banner()
     private let spinner = NSProgressIndicator()
     private let thumbs = Thumbnailer()
@@ -21,7 +21,6 @@ final class PlayerView: NSView {
     private var openMenu: Menu?
     private var chromeShown = true
     private var chromeTimer: DispatchWorkItem?
-    private var volumeTimer: Timer?
     private var raisedSubs: Int?
 
     private var pressEvent: NSEvent?, pressConsumed = false
@@ -44,7 +43,7 @@ final class PlayerView: NSView {
         spinner.style = .spinning
         spinner.isDisplayedWhenStopped = false
         spinner.appearance = NSAppearance(named: .darkAqua)
-        for v in [video, noCover, topShade, bottomShade, titleLabel, spinner, bar, preview, volume, popup, playlist, start, banner] as [NSView] { addSubview(v) }
+        for v in [video, noCover, topShade, bottomShade, titleLabel, spinner, bar, preview, popup, playlist, start, banner] as [NSView] { addSubview(v) }
         popup.isHidden = true
         registerForDraggedTypes([.fileURL, .URL])
         wire()
@@ -59,7 +58,7 @@ final class PlayerView: NSView {
         bar.previous.onClick = { [weak self] in self?.player.previous() }
         bar.next.onClick = { [weak self] in self?.player.next() }
         bar.volume.onClick = { [weak self] in self?.player.toggleMute() }
-        bar.volume.onHover = { [weak self] on in if on { self?.showVolume() } }
+        bar.volumeSlider.onChange = { [weak self] in self?.player.setVolume($0) }
         bar.tracks.onClick = { [weak self] in self?.toggle(.tracks) }
         bar.more.onClick = { [weak self] in self?.toggle(.more) }
         bar.fullscreen.onClick = { [weak self] in self?.onFullScreen() }
@@ -70,7 +69,6 @@ final class PlayerView: NSView {
         bar.onEditingEnded = { [weak self] in self?.focus(); self?.wake() }
         bar.timeline.onScrub = { [weak self] t, done in self?.player.seek(to: t, exact: done) }
         bar.timeline.onHover = { [weak self] in self?.showPreview($0) }
-        volume.onChange = { [weak self] in self?.player.setVolume($0) }
         thumbs.onImage = { [weak self] image in
             guard let self else { return }
             self.preview.image.image = NSImage(cgImage: image, size: self.preview.imageSize)
@@ -82,9 +80,10 @@ final class PlayerView: NSView {
         playlist.onRemove = { [weak self] i in
             guard let self, self.player.queue.indices.contains(i) else { return }
             let gone = self.player.queue[i]
+            guard let url = mediaURL(gone.path) else { return }
             self.player.remove(at: i)
             self.say("Removed \(gone.title)", button: "Undo", seconds: 6) { [weak self] in
-                self?.player.insert([gone.path.hasPrefix("/") ? URL(fileURLWithPath: gone.path) : URL(string: gone.path)!], at: i)
+                self?.player.insert([url], at: i)
             }
         }
         start.onOpen = { [weak self] in self?.onOpenPanel() }
@@ -101,7 +100,7 @@ final class PlayerView: NSView {
         playlist.solid = audio
         bar.showsInfo = audio && player.hasCover
         bar.isHidden = m == .start
-        topShade.isHidden = m == .start || (audio && !player.hasCover)
+        topShade.isHidden = m != .video
         bottomShade.isHidden = m == .start
         titleLabel.isHidden = m != .video
         player.set("panscan", audio ? "1" : "0")
@@ -116,7 +115,6 @@ final class PlayerView: NSView {
         bar.tick(player)
         titleLabel.stringValue = player.title
         noCover.show(title: player.title, artist: player.artist, album: player.album)
-        volume.set(player.muted ? 0 : player.volume)
         playlist.update(player.queue)
         if let openMenu { build(openMenu, keepScroll: true) }
         player.buffering ? spinner.startAnimation(nil) : spinner.stopAnimation(nil)
@@ -141,18 +139,19 @@ final class PlayerView: NSView {
         let h = bar.height
         bar.frame = NSRect(x: 0, y: 0, width: b.width, height: h)
         bottomShade.frame = NSRect(x: 0, y: 0, width: b.width, height: h * 1.6)
-        topShade.frame = NSRect(x: 0, y: b.height - 84, width: b.width, height: 84)
+        topShade.frame = NSRect(x: 0, y: b.height - 64, width: b.width, height: 64)
         titleLabel.frame = NSRect(x: 90, y: b.height - 25, width: max(0, b.width - 180), height: 17)
         spinner.frame = NSRect(x: b.midX - 16, y: b.midY - 16, width: 32, height: 32)
-        let panelY = 56 * bar.scale, room = b.height - panelY - 40
+        // Pop-ups open above the timeline, so it stays visible and usable.
+        let panelY = bar.controlsHeight, room = b.height - panelY - 40
         if let m = openMenu {
-            let mh = min(popup.wantedHeight, room)
+            // On the right only the title is in the way; on the left, the window buttons.
+            let mh = min(popup.wantedHeight, m == .tracks ? room : b.height - panelY - 8)
             popup.frame = NSRect(x: m == .tracks ? 16 : b.width - 276, y: panelY, width: 260, height: mh)
         }
         playlist.frame = mode == .audio
             ? NSRect(x: 8, y: 84, width: b.width - 16, height: b.height - 84 - 36)
             : NSRect(x: b.width - 336, y: panelY, width: 320, height: min(room, max(120, CGFloat(player.queue.count) * 30 + 50)))
-        volume.setFrameOrigin(NSPoint(x: 10, y: bar.volume.frame.maxY))
         banner.place(in: b, top: 44)
         bar.layoutSubtreeIfNeeded()
         bar.syncHover()
@@ -162,7 +161,7 @@ final class PlayerView: NSView {
 
     private var holdChrome: Bool {
         guard mode == .video else { return true }
-        return !player.isPlaying || openMenu != nil || !playlist.isHidden || !volume.isHidden || bar.isEditingTime || !preview.isHidden
+        return !player.isPlaying || openMenu != nil || !playlist.isHidden || bar.volumeSlider.dragging || bar.isEditingTime || !preview.isHidden
             || (window?.isKeyWindow == true && bar.frame.contains(mouse) && bar.bounds.height > 0)
     }
     private var mouse: NSPoint { convert(window?.mouseLocationOutsideOfEventStream ?? .zero, from: nil) }
@@ -223,7 +222,6 @@ final class PlayerView: NSView {
     }
     private func show(_ m: Menu) {
         openMenu = m
-        hideVolume()
         bar.more.active = m != .tracks
         bar.tracks.active = m == .tracks
         build(m)
@@ -255,8 +253,8 @@ final class PlayerView: NSView {
             if chapters { rows.append(MenuRows.item("Chapters", note: "\(p.chapterTitle ?? "") ›", checkable: false) { [weak self] in self?.show(.chapters) }) }
         case .chapters:
             rows.append(MenuRows.item("‹ Back", checkable: false) { [weak self] in self?.show(.more) })
-            for c in p.chapters {
-                rows.append(MenuRows.item(c.title, note: TimeCode.format(c.time), on: c.title == p.chapterTitle) { [weak self] in
+            for (i, c) in p.chapters.enumerated() {
+                rows.append(MenuRows.item(c.title, note: TimeCode.format(c.time), on: i == p.chapterIndex) { [weak self] in
                     p.seek(to: c.time, exact: true); self?.closePanels()
                 })
             }
@@ -288,21 +286,6 @@ final class PlayerView: NSView {
         panel.beginSheetModal(for: window) { [weak self] r in if r == .OK { self?.player.open(panel.urls) } }
     }
 
-    private func showVolume() {
-        guard openMenu == nil, playlist.isHidden else { return }
-        if volume.isHidden { volume.reveal() }
-        volumeTimer?.invalidate()
-        // Stays while the pointer is on the button, the slider, or the gap between them.
-        volumeTimer = .scheduledTimer(withTimeInterval: 0.3, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated {
-                guard let self else { return }
-                let zone = self.volume.frame.union(self.convert(self.bar.volume.bounds, from: self.bar.volume))
-                if !zone.contains(self.mouse), NSEvent.pressedMouseButtons == 0 { self.hideVolume() }
-            }
-        }
-    }
-    private func hideVolume() { volumeTimer?.invalidate(); volume.isHidden = true }
-
     private func showPreview(_ at: (Double, CGFloat)?) {
         guard let (t, x) = at, !panelOpen else { preview.isHidden = true; return }
         let picture = mode == .video && player.isLocal && player.videoSize.width > 0
@@ -322,7 +305,7 @@ final class PlayerView: NSView {
     override func mouseDown(with e: NSEvent) {
         pressEvent = e
         pressConsumed = false
-        if bar.isEditingTime { focus(); pressConsumed = true }
+        if bar.isEditingTime { focus(); pressConsumed = true } else if bar.endedEditing(with: e) { pressConsumed = true }
         if panelOpen { closePanels(); pressConsumed = true }
     }
     override func mouseDragged(with e: NSEvent) {
@@ -427,7 +410,7 @@ final class PlayerView: NSView {
             player.command("screenshot", "subtitles"); say("Screenshot saved to Desktop")
         default:
             switch key.lowercased() {
-            case "m": player.toggleMute(); say(player.muted ? "Sound on" : "Muted")
+            case "m": say(player.silent ? "Sound on" : "Muted"); player.toggleMute()
             case "f": if mode == .video || isFullScreen { onFullScreen() }
             case "s": if mode == .video { say(player.cycle("sub")) }
             case "a": say(player.cycle("audio"))

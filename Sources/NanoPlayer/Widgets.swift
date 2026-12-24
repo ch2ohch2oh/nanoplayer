@@ -47,7 +47,6 @@ class Panel: NSView {
 }
 
 enum Theme {
-    static let accent = NSColor(srgbRed: 1, green: 0.765, blue: 0.42, alpha: 1)
     static let surface = NSColor(srgbRed: 0.102, green: 0.11, blue: 0.13, alpha: 1)
     static let quiet = NSColor(srgbRed: 0.741, green: 0.757, blue: 0.788, alpha: 1)
     static let option = NSColor(srgbRed: 0.82, green: 0.831, blue: 0.855, alpha: 1)
@@ -92,7 +91,6 @@ final class FlatButton: NSButton {
     var progress: Double?
     var active = false { didSet { needsDisplay = true } }
     var onClick: () -> Void = {}
-    var onHover: (Bool) -> Void = { _ in }
     private var hovering = false
 
     init(_ look: Look, _ text: String = "", symbol: String = "", size: CGFloat = 15, help: String = "", _ onClick: @escaping () -> Void = {}) {
@@ -125,8 +123,8 @@ final class FlatButton: NSButton {
         let inside = window.map { $0.isKeyWindow && !isHiddenOrHasHiddenAncestor && bounds.contains(convert($0.mouseLocationOutsideOfEventStream, from: nil)) } ?? false
         if inside != hovering { hovering = inside; needsDisplay = true }
     }
-    override func mouseEntered(with e: NSEvent) { hovering = true; needsDisplay = true; onHover(true) }
-    override func mouseExited(with e: NSEvent) { hovering = false; needsDisplay = true; onHover(false) }
+    override func mouseEntered(with e: NSEvent) { hovering = true; needsDisplay = true }
+    override func mouseExited(with e: NSEvent) { hovering = false; needsDisplay = true }
 
     override func draw(_ dirty: NSRect) {
         let r = bounds
@@ -183,9 +181,9 @@ final class Shade: NSView {
         super.init(frame: .zero)
         wantsLayer = true
         let dark = NSColor(srgbRed: 0.03, green: 0.04, blue: 0.055, alpha: 1)
-        gradient.colors = [0.88, 0.8, 0.56, 0.24, 0.07, 0].map { dark.withAlphaComponent($0).cgColor }
+        gradient.colors = [0.7, 0.66, 0.58, 0.34, 0.13, 0.03, 0].map { dark.withAlphaComponent($0).cgColor }
         // Eased, so the fade has no visible edge.
-        gradient.locations = [0, 0.5, 0.63, 0.78, 0.9, 1]
+        gradient.locations = [0, 0.3, 0.55, 0.7, 0.83, 0.93, 1]
         gradient.startPoint = CGPoint(x: 0.5, y: top ? 1 : 0)
         gradient.endPoint = CGPoint(x: 0.5, y: top ? 0 : 1)
         layer!.addSublayer(gradient)
@@ -268,6 +266,8 @@ final class MenuPanel: Panel {
         scroll.hasVerticalScroller = true
         scroll.autohidesScrollers = true
         scroll.scrollerStyle = .overlay
+        // A tall menu can reach under the title bar, which would otherwise push its rows down.
+        scroll.automaticallyAdjustsContentInsets = false
         scroll.documentView = content
         addSubview(scroll)
         setAccessibilityRole(.group)

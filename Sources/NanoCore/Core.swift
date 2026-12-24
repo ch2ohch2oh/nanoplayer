@@ -22,41 +22,10 @@ public enum TimeCode {
     }
 }
 
-public enum Fuzzy {
-    /// Case-insensitive subsequence match; nil if `query` doesn't match. Higher is better.
-    /// Each space-separated word must match, in any order.
-    public static func score(_ query: String, _ text: String) -> Int? {
-        let hay = Array(fold(text))
-        var total = 0
-        for word in fold(query).split(separator: " ") {
-            guard let s = scoreWord(Array(word), hay) else { return nil }
-            total += s
-        }
-        return total
-    }
-
-    private static func fold(_ s: String) -> String {
-        s.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
-    }
-
-    private static func scoreWord(_ needle: [Character], _ hay: [Character]) -> Int? {
-        func boundary(_ i: Int) -> Bool { i == 0 || !(hay[i - 1].isLetter || hay[i - 1].isNumber) }
-        // A contiguous run always beats scattered letters.
-        if hay.count >= needle.count {
-            var best: Int?
-            for i in 0...(hay.count - needle.count) where hay[i..<(i + needle.count)].elementsEqual(needle) {
-                best = max(best ?? 0, 1000 + (boundary(i) ? 500 : 0) - min(i, 200))
-            }
-            if let best { return best }
-        }
-        var n = 0, score = 0, last = -1
-        for (i, c) in hay.enumerated() where n < needle.count && c == needle[n] {
-            score += boundary(i) ? 20 : (last == i - 1 ? 10 : 0)
-            if last >= 0 { score -= min(i - last - 1, 10) }
-            last = i
-            n += 1
-        }
-        return n == needle.count ? score : nil
+public enum Resume {
+    /// Whether a position is worth coming back to: not barely started, and not basically done.
+    public static func isWorthKeeping(time: Double, duration: Double, ended: Bool) -> Bool {
+        !ended && time > 10 && time <= duration - max(5, duration * 0.02)
     }
 }
 

@@ -16,11 +16,26 @@ struct Chapter { let title: String; let time: Double }
 /// What happens when the current file finishes.
 enum EndMode: String, CaseIterable {
     case next, loop, stop
-    var label: String { ["next": "Autoplay", "loop": "Loop", "stop": "Play once"][rawValue]! }
-    var message: String { ["next": "Autoplay next file", "loop": "Loop this file", "stop": "Play once, then stop"][rawValue]! }
+    var label: String {
+        switch self {
+        case .next: "Autoplay"
+        case .loop: "Loop"
+        case .stop: "Play once"
+        }
+    }
+    var message: String {
+        switch self {
+        case .next: "Autoplay next file"
+        case .loop: "Loop this file"
+        case .stop: "Play once, then stop"
+        }
+    }
 }
 
 struct QueueEntry { let title: String; let path: String; let current: Bool }
+
+/// mpv names local files by path and everything else by URL.
+func mediaURL(_ name: String) -> URL? { name.hasPrefix("/") ? URL(fileURLWithPath: name) : URL(string: name) }
 
 /// Runs `args` with a NULL-terminated C argv.
 func withArgv<R>(_ args: [String], _ body: (UnsafeMutablePointer<UnsafePointer<CChar>?>) -> R) -> R {
@@ -52,6 +67,7 @@ final class Player {
     private(set) var ended = false
     private(set) var volume = 100.0
     private(set) var muted = false
+    var silent: Bool { muted || volume < 1 }
     private(set) var speed = 1.0
     private(set) var tracks: [Track] = []
     private(set) var chapters: [Chapter] = []
@@ -63,8 +79,9 @@ final class Player {
     var hasVideo: Bool { tracks.contains { $0.type == "video" && !$0.isCover } }
     var hasCover: Bool { tracks.contains { $0.type == "video" && $0.isCover } }
     var isLocal: Bool { path?.hasPrefix("/") ?? false }
-    var url: URL? { path.flatMap { $0.hasPrefix("/") ? URL(fileURLWithPath: $0) : URL(string: $0) } }
-    var chapterTitle: String? { chapters.last { $0.time <= time + 0.01 }?.title }
+    var url: URL? { path.flatMap(mediaURL) }
+    var chapterIndex: Int? { chapters.lastIndex { $0.time <= time + 0.01 } }
+    var chapterTitle: String? { chapterIndex.map { chapters[$0].title } }
 
     var index: Int { queue.firstIndex(where: \.current) ?? 0 }
     var hasNext: Bool { index < queue.count - 1 }
@@ -72,14 +89,17 @@ final class Player {
     private var modeBeforeLoop = EndMode.next
     private var startingName = ""
     private var pendingSubs: [URL] = []
+    /// A file opened on its own; its folder neighbours are queued once it turns out to play.
+    private var awaitingNeighbours: URL?
     private var awaitingFirstFrame = false
     private var seekInFlight = false
+    private var seekCount = 0
     private var pendingSeek: (Double, Bool)?
     private var lastSaved = 0.0
 
     init() {
         // Finder-launched apps get a bare PATH; yt-dlp (for web URLs) usually lives in Homebrew's.
-        setenv("PATH", (String(cString: getenv("PATH") ?? strdup("/usr/bin:/bin"))) + ":/opt/homebrew/bin:/usr/local/bin", 1)
+        setenv("PATH", (ProcessInfo.processInfo.environment["PATH"] ?? "/usr/bin:/bin") + ":/opt/homebrew/bin:/usr/local/bin", 1)
         mpv = mpv_create()
         let support = Store.directory
         let options = [
@@ -157,16 +177,16 @@ final class Player {
             refreshTracks()
             pendingSubs.forEach { command("sub-add", $0.path, "select") }
             pendingSubs = []
+            queueNeighbours()
             onEvent(.loaded)
         case MPV_EVENT_PLAYBACK_RESTART:
-            seekInFlight = false
             if awaitingFirstFrame {
                 awaitingFirstFrame = false
                 let t = Double(string("time-pos") ?? "") ?? 0
                 lastSaved = t
                 if t > 5, isLocal { onEvent(.resumed(t)) }
             }
-            if let (t, exact) = pendingSeek { pendingSeek = nil; seek(to: t, exact: exact) }
+            seekFinished()
         case MPV_EVENT_VIDEO_RECONFIG:
             let size = CGSize(width: Double(string("dwidth") ?? "") ?? 0, height: Double(string("dheight") ?? "") ?? 0)
             if size.width > 0, size.height > 0, size != videoSize { videoSize = size; onEvent(.videoSize) }
@@ -234,19 +254,23 @@ final class Player {
             onEvent(.queue)
         case "path":
             path = string("path")
-            if path == nil { onEvent(.closed) }
-        case "media-title", "metadata":
-            let meta = json("metadata", [String: Any].self) ?? [:]
-            func tag(_ key: String) -> String? { meta.first { $0.key.lowercased() == key }?.value as? String }
-            artist = tag("artist") ?? tag("album_artist") ?? ""
-            album = tag("album") ?? ""
-            var t = string("media-title") ?? ""
-            // Without a title tag mpv reports the file name; drop the extension.
-            if let url, url.isFileURL, t == url.lastPathComponent { t = url.deletingPathExtension().lastPathComponent }
-            title = t
-            onEvent(.state)
+            // The title can arrive before the path it is compared with.
+            if path == nil { onEvent(.closed) } else { refreshTitle() }
+        case "media-title", "metadata": refreshTitle()
         default: break
         }
+    }
+
+    private func refreshTitle() {
+        let meta = json("metadata", [String: Any].self) ?? [:]
+        func tag(_ key: String) -> String? { meta.first { $0.key.lowercased() == key }?.value as? String }
+        artist = tag("artist") ?? tag("album_artist") ?? ""
+        album = tag("album") ?? ""
+        var t = string("media-title") ?? ""
+        // Without a title tag mpv reports the file name; drop the extension.
+        if let url, url.isFileURL, t == url.lastPathComponent { t = url.deletingPathExtension().lastPathComponent }
+        title = t
+        onEvent(.state)
     }
 
     private func refreshTracks() {
@@ -281,15 +305,19 @@ final class Player {
         savePosition()
         func name(_ u: URL) -> String { u.isFileURL ? u.path : u.absoluteString }
         commandSync("loadfile", name(first), "replace")
-        if media.count == 1 && input.count == 1 && input[0] == first {
-            let (before, after) = Library.siblings(of: first)
-            for (i, u) in before.suffix(500).enumerated() { commandSync("loadfile", u.path, "insert-at", String(i)) }
-            for u in after.prefix(500) { commandSync("loadfile", u.path, "append") }
-        } else {
-            for u in media.dropFirst() { commandSync("loadfile", name(u), "append") }
-        }
+        awaitingNeighbours = media.count == 1 && input.count == 1 && input[0] == first && first.isFileURL ? first : nil
+        for u in media.dropFirst() { commandSync("loadfile", name(u), "append") }
         pendingSubs = subs
         set("pause", "no")
+    }
+
+    /// Waiting until the file has loaded means one that can't play never starts a different one instead.
+    private func queueNeighbours() {
+        guard let file = awaitingNeighbours, string("path") == file.path else { return }
+        awaitingNeighbours = nil
+        let (before, after) = Library.siblings(of: file)
+        for (i, u) in before.suffix(500).enumerated() { commandSync("loadfile", u.path, "insert-at", String(i)) }
+        for u in after.prefix(500) { commandSync("loadfile", u.path, "append") }
     }
 
     func close() { savePosition(); command("stop") }
@@ -297,10 +325,10 @@ final class Player {
     /// Remembers where we are, unless we've barely started or are basically done.
     func savePosition(sync: Bool = false) {
         guard let path, duration > 0 else { return }
-        let finished = ended || time > duration - max(5, duration * 0.02)
-        let keep = hasVideo || duration > 600
-        Store.touchRecent(path: path, title: title, progress: finished || !keep ? 0 : time / duration, duration: duration)
-        let cmd = keep && !finished && time > 10 ? "write-watch-later-config" : "delete-watch-later-config"
+        // Recents show progress only when there is a saved position to go back to.
+        let keep = (hasVideo || duration > 600) && Resume.isWorthKeeping(time: time, duration: duration, ended: ended)
+        Store.touchRecent(path: path, title: title, progress: keep ? time / duration : 0, duration: duration)
+        let cmd = keep ? "write-watch-later-config" : "delete-watch-later-config"
         sync ? commandSync(cmd) : command(cmd)
     }
 
@@ -325,6 +353,20 @@ final class Player {
         time = target
         ended = false
         onEvent(.time)
+        // Some streams can't jump, and mpv sends no event when a seek fails. Don't wait for it forever.
+        seekCount += 1
+        let this = seekCount
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [self] in
+            guard seekInFlight, seekCount == this else { return }
+            time = Double(string("time-pos") ?? "") ?? time
+            seekFinished()
+            onEvent(.time)
+        }
+    }
+
+    private func seekFinished() {
+        seekInFlight = false
+        if let (t, exact) = pendingSeek { pendingSeek = nil; seek(to: t, exact: exact) }
     }
 
     func skip(_ delta: Double) { seek(to: (pendingSeek?.0 ?? time) + delta, exact: true) }
@@ -336,7 +378,10 @@ final class Player {
         onEvent(.state)
     }
 
-    func toggleMute() { set("mute", muted ? "no" : "yes") }
+    func toggleMute() {
+        // Turned all the way down, there is no earlier volume to go back to.
+        if volume < 1 { setVolume(50) } else { set("mute", muted ? "no" : "yes") }
+    }
     func setSpeed(_ s: Double) { set("speed", String(s)) }
     func select(_ type: String, _ id: Int?) { set(type, id.map(String.init) ?? "no") }
     func step(back: Bool) { command(back ? "frame-back-step" : "frame-step") }

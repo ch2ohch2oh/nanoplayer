@@ -24,7 +24,6 @@ typedef enum mpv_event_id {
     MPV_EVENT_END_FILE = 7,
     MPV_EVENT_FILE_LOADED = 8,
     MPV_EVENT_VIDEO_RECONFIG = 17,
-    MPV_EVENT_SEEK = 20,
     MPV_EVENT_PLAYBACK_RESTART = 21,
     MPV_EVENT_PROPERTY_CHANGE = 22,
 } mpv_event_id;
@@ -72,8 +71,6 @@ void mpv_free(void *data);
 int mpv_set_option_string(mpv_handle *ctx, const char *name, const char *data);
 int mpv_command(mpv_handle *ctx, const char **args);
 int mpv_command_async(mpv_handle *ctx, uint64_t userdata, const char **args);
-int mpv_set_property_async(mpv_handle *ctx, uint64_t userdata, const char *name, mpv_format format, void *data);
-int mpv_get_property(mpv_handle *ctx, const char *name, mpv_format format, void *data);
 char *mpv_get_property_string(mpv_handle *ctx, const char *name);
 int mpv_observe_property(mpv_handle *ctx, uint64_t userdata, const char *name, mpv_format format);
 int mpv_request_log_messages(mpv_handle *ctx, const char *min_level);

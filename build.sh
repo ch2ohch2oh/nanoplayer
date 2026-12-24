@@ -87,6 +87,12 @@ cp "$DEPS"/*.dylib "$APP/Contents/Frameworks/"
 cp -R Resources/. "$APP/Contents/Resources/"
 mv "$APP/Contents/Resources/Info.plist" "$APP/Contents/Info.plist"
 
+# The app needs the newest macOS that any of its libraries was built for.
+MIN="$(for f in "$APP"/Contents/Frameworks/*.dylib; do
+    otool -l "$f" | awk '$1 == "cmd" { b = ($2 == "LC_BUILD_VERSION") } b && $1 == "minos" { print $2 }'
+done | sort -V | tail -n 1)"
+plutil -replace LSMinimumSystemVersion -string "$MIN" "$APP/Contents/Info.plist"
+
 # The bundle must be self-contained.
 if otool -L "$APP/Contents/MacOS/NanoPlayer" "$APP"/Contents/Frameworks/*.dylib | grep -E '^[[:space:]]+(/opt/|/usr/local/)'; then
     echo "bundle still links to Homebrew" >&2; exit 1

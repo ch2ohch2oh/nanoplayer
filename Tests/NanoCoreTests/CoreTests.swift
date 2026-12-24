@@ -16,15 +16,6 @@ final class CoreTests: XCTestCase {
         for bad in ["12", "1:", ":30", "1:75", "a:10", "1:2:3:4", ""] { XCTAssertNil(TimeCode.parse(bad), bad) }
     }
 
-    func testFuzzy() {
-        XCTAssertNotNil(Fuzzy.score("engsub", "English Subtitles"))
-        XCTAssertNotNil(Fuzzy.score("sub eng", "English Subtitles"))
-        XCTAssertNil(Fuzzy.score("xyz", "English"))
-        XCTAssertNotNil(Fuzzy.score("francais", "Français"))
-        XCTAssertGreaterThan(Fuzzy.score("full", "Full Screen")!, Fuzzy.score("full", "Fun with umbrellas, lol")!)
-        XCTAssertGreaterThan(Fuzzy.score("time", "Show time")!, Fuzzy.score("time", "Sometimes")!)
-    }
-
     func testSpeedSteps() {
         XCTAssertEqual(Speed.next(after: 1, up: true), 1.25)
         XCTAssertEqual(Speed.next(after: 1, up: false), 0.75)
@@ -44,5 +35,13 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(s.after.map(\.lastPathComponent), ["Ep 10.mkv"])
         XCTAssertEqual(Library.expand([dir]).map(\.lastPathComponent),
                        ["Ep 1.mp4", "Ep 2.mkv", "Ep 10.mkv", "song.mp3"])
+    }
+
+    func testResume() {
+        XCTAssertFalse(Resume.isWorthKeeping(time: 7, duration: 30, ended: false))
+        XCTAssertTrue(Resume.isWorthKeeping(time: 12, duration: 30, ended: false))
+        XCTAssertFalse(Resume.isWorthKeeping(time: 26, duration: 30, ended: false))
+        XCTAssertFalse(Resume.isWorthKeeping(time: 3590, duration: 3600, ended: false))
+        XCTAssertFalse(Resume.isWorthKeeping(time: 12, duration: 30, ended: true))
     }
 }

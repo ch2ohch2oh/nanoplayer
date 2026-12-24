@@ -86,28 +86,47 @@ final class TimelineView: NSView {
     private func scrub(_ e: NSEvent, done: Bool) { time = time(at: e); needsDisplay = true; onScrub(time, done) }
 }
 
-/// Volume slider that appears above its button.
-final class VolumePopover: Panel {
-    let slider = NSSlider(value: 80, minValue: 0, maxValue: 100, target: nil, action: nil)
-    private let value = label("80", 12)
+/// Slides out beside the speaker button while the pointer is there.
+final class VolumeSlider: NSView {
+    var value = 0.0 { didSet { if value != oldValue { needsDisplay = true } } }
+    var isOpen = false
+    private(set) var dragging = false
     var onChange: (Double) -> Void = { _ in }
+    var onRelease: () -> Void = {}
 
     init() {
-        super.init()
-        setFrameSize(NSSize(width: 178, height: 40))
-        slider.target = self
-        slider.action = #selector(moved)
-        slider.refusesFirstResponder = true
-        slider.setAccessibilityLabel("Volume")
-        slider.frame = NSRect(x: 12, y: 10, width: 122, height: 20)
-        value.alignment = .right
-        value.frame = NSRect(x: 136, y: 12, width: 30, height: 16)
-        addSubview(slider); addSubview(value)
-        isHidden = true
+        super.init(frame: .zero)
+        alphaValue = 0
+        setAccessibilityElement(true)
+        setAccessibilityRole(.slider)
+        setAccessibilityLabel("Volume")
     }
     required init?(coder: NSCoder) { fatalError() }
-    @objc private func moved() { onChange(slider.doubleValue) }
-    func set(_ v: Double) { slider.doubleValue = v; value.stringValue = String(Int(v.rounded())) }
+    override func accessibilityValue() -> Any? { "\(Int(value.rounded()))%" }
+    override func accessibilityPerformIncrement() -> Bool { onChange(value + 5); return true }
+    override func accessibilityPerformDecrement() -> Bool { onChange(value - 5); return true }
+    override func hitTest(_ p: NSPoint) -> NSView? { isOpen ? super.hitTest(p) : nil }
+
+    /// Where the handle's center can go.
+    private var track: NSRect { NSRect(x: 8, y: bounds.midY - 2, width: bounds.width - 16, height: 4) }
+
+    override func draw(_ dirty: NSRect) {
+        let x = track.minX + track.width * value / 100
+        NSColor.white.withAlphaComponent(0.36).setFill()
+        NSBezierPath(roundedRect: track, xRadius: 2, yRadius: 2).fill()
+        NSColor.white.setFill()
+        NSBezierPath(roundedRect: NSRect(x: track.minX, y: track.minY, width: x - track.minX, height: 4), xRadius: 2, yRadius: 2).fill()
+        NSBezierPath(ovalIn: NSRect(x: x - 6, y: bounds.midY - 6, width: 12, height: 12)).fill()
+    }
+
+    override func mouseDown(with e: NSEvent) { dragging = true; follow(e) }
+    override func mouseDragged(with e: NSEvent) { follow(e) }
+    override func mouseUp(with e: NSEvent) { dragging = false; onRelease() }
+    private func follow(_ e: NSEvent) {
+        let x = convert(e.locationInWindow, from: nil).x
+        value = min(1, max(0, (x - track.minX) / track.width)) * 100
+        onChange(value)
+    }
 }
 
 /// Time row above, buttons below: sound on the left, playback in the middle, the rest on the right.
@@ -117,6 +136,7 @@ final class ControlBar: NSView, NSTextFieldDelegate {
     let play = FlatButton(.icon, symbol: "play.fill", size: 25, help: "Play (Space)")
     let next = FlatButton(.icon, symbol: "forward.end.fill", size: 15, help: "Next (N)")
     let volume = FlatButton(.icon, symbol: "speaker.wave.2", size: 14, help: "Mute (M)")
+    let volumeSlider = VolumeSlider()
     let tracks = FlatButton(.icon, symbol: "captions.bubble", size: 14, help: "Subtitles and audio")
     let more = FlatButton(.icon, symbol: "ellipsis", size: 15, help: "More")
     let fullscreen = FlatButton(.icon, symbol: "arrow.up.left.and.arrow.down.right", size: 13, help: "Full screen (F)")
@@ -133,11 +153,17 @@ final class ControlBar: NSView, NSTextFieldDelegate {
     var onMessage: (String) -> Void = { _ in }
     var onEditingEnded: () -> Void = {}
     var audio = false
+    private var normalSpeed = true
     var showsInfo = false
     /// Everything grows in full screen, where people sit further back.
     var scale: CGFloat = 1 { didSet { if scale != oldValue { applyScale() } } }
     var isEditingTime: Bool { !timeField.isHidden }
-    var height: CGFloat { 82 * scale + (showsInfo ? 48 : 0) }
+    /// When the event that ended editing happened. A click elsewhere ends it before that click is delivered.
+    private var editingEndedAt: TimeInterval?
+    func endedEditing(with e: NSEvent) -> Bool { editingEndedAt == e.timestamp }
+    var height: CGFloat { controlsHeight + (showsInfo ? 48 : 0) }
+    /// The buttons and the timeline, without the song title above them.
+    var controlsHeight: CGFloat { 82 * scale }
 
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -149,8 +175,9 @@ final class ControlBar: NSView, NSTextFieldDelegate {
         timeField.font = Theme.font(13)
         timeField.setAccessibilityLabel("Go to time")
         elapsed.onClick = { [weak self] in self?.editTime() }
+        volumeSlider.onRelease = { [weak self] in self?.syncHover() }
         remaining.onClick = { [weak self] in self?.showTotal.toggle(); self?.shownTime = ""; self?.refreshTimes() }
-        for v in [titleLabel, artistLabel, timeline, elapsed, remaining, elapsedLabel, remainingLabel, timeField, volume, tracks, speedChip,
+        for v in [titleLabel, artistLabel, timeline, elapsed, remaining, elapsedLabel, remainingLabel, timeField, volume, volumeSlider, tracks, speedChip,
                   previous, play, next, modeChip, more, fullscreen] as [NSView] { addSubview(v) }
     }
     required init?(coder: NSCoder) { fatalError() }
@@ -172,11 +199,12 @@ final class ControlBar: NSView, NSTextFieldDelegate {
         previous.isHidden = !many
         next.isHidden = !many
         next.isEnabled = p.hasNext
-        volume.symbol = p.muted || p.volume < 1 ? "speaker.slash" : p.volume < 50 ? "speaker.wave.1" : "speaker.wave.2"
-        volume.describe(p.muted ? "Unmute (M)" : "Mute (M)")
+        volume.symbol = p.silent ? "speaker.slash" : p.volume < 50 ? "speaker.wave.1" : "speaker.wave.2"
+        volume.describe(p.silent ? "Unmute (M)" : "Mute (M)")
+        if !volumeSlider.dragging { volumeSlider.value = p.silent ? 0 : p.volume }
         tracks.isHidden = audio
         fullscreen.isHidden = audio
-        speedChip.isHidden = abs(p.speed - 1) < 0.001
+        normalSpeed = abs(p.speed - 1) < 0.001
         speedChip.title = Speed.label(p.speed)
         modeChip.isHidden = p.endMode == .next
         modeChip.title = p.endMode.label
@@ -229,8 +257,14 @@ final class ControlBar: NSView, NSTextFieldDelegate {
             ceil((b.title as NSString).size(withAttributes: [.font: Theme.font(12 * k, .medium)]).width) + 16 * k
         }
         var x = side - 6
-        for b in [volume, tracks] where !b.isHidden { b.frame = NSRect(x: x, y: sy, width: small, height: small); x += small + 6 }
+        volume.frame = NSRect(x: x, y: sy, width: small, height: small)
+        x += small
+        volumeSlider.frame = NSRect(x: x, y: sy, width: 76 * k, height: small)
+        x += (volumeSlider.isOpen ? 76 * k : 0) + 6
+        if !tracks.isHidden { tracks.frame = NSRect(x: x, y: sy, width: small, height: small); x += small + 6 }
         speedChip.frame = NSRect(x: x, y: sy, width: wide(speedChip), height: small)
+        // In a narrow window the open volume slider needs the speed label's room.
+        speedChip.isHidden = normalSpeed || speedChip.frame.maxX > (previous.isHidden ? play : previous).frame.minX
         x = w - side + 6
         for b in [fullscreen, more] where !b.isHidden { x -= small; b.frame = NSRect(x: x, y: sy, width: small, height: small); x -= 6 }
         let chip = wide(modeChip)
@@ -242,7 +276,25 @@ final class ControlBar: NSView, NSTextFieldDelegate {
         artistLabel.frame = NSRect(x: side + 4, y: timeY + timeH + 5, width: w - 2 * side - 8, height: 17)
     }
 
-    func syncHover() { for case let b as FlatButton in subviews { b.syncHover() } }
+    func syncHover() {
+        for case let b as FlatButton in subviews { b.syncHover() }
+        if let window { openVolume(at: window.isKeyWindow ? convert(window.mouseLocationOutsideOfEventStream, from: nil) : nil) }
+    }
+
+    /// Opens the slider when the pointer reaches the speaker, and closes it once the pointer leaves both.
+    func openVolume(at pointer: NSPoint?) {
+        let zone = volumeSlider.isOpen ? volume.frame.union(volumeSlider.frame).insetBy(dx: -4, dy: -4) : volume.frame
+        let open = volumeSlider.dragging || pointer.map(zone.contains) ?? false
+        guard open != volumeSlider.isOpen else { return }
+        volumeSlider.isOpen = open
+        NSAnimationContext.runAnimationGroup { c in
+            c.duration = 0.15
+            c.allowsImplicitAnimation = true
+            volumeSlider.animator().alphaValue = open ? 1 : 0
+            needsLayout = true
+            layoutSubtreeIfNeeded()
+        }
+    }
 
     // MARK: Typing an exact time
 
@@ -255,6 +307,7 @@ final class ControlBar: NSView, NSTextFieldDelegate {
     }
     private func endEditing() {
         guard isEditingTime else { return }
+        editingEndedAt = NSApp.currentEvent?.timestamp
         timeField.isHidden = true
         elapsedLabel.isHidden = false
         onEditingEnded()
