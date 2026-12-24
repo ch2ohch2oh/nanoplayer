@@ -13,13 +13,15 @@ final class VideoLayer: CAOpenGLLayer {
 
     init(mpv: OpaquePointer) {
         super.init()
-        var attrs: [CGLPixelFormatAttribute] = [
-            kCGLPFAOpenGLProfile, CGLPixelFormatAttribute(kCGLOGLPVersion_3_2_Core.rawValue),
-            kCGLPFAAccelerated, kCGLPFADoubleBuffer, kCGLPFAAllowOfflineRenderers,
-            kCGLPFASupportsAutomaticGraphicsSwitching, _CGLPixelFormatAttribute(rawValue: 0),
-        ]
-        var count: GLint = 0
-        CGLChoosePixelFormat(&attrs, &pixelFormat, &count)
+        // Virtual Macs have no accelerated OpenGL, so fall back to drawing in software.
+        for hardware in [[kCGLPFAAccelerated], []] where pixelFormat == nil {
+            var attrs: [CGLPixelFormatAttribute] = [
+                kCGLPFAOpenGLProfile, CGLPixelFormatAttribute(kCGLOGLPVersion_3_2_Core.rawValue),
+                kCGLPFADoubleBuffer, kCGLPFAAllowOfflineRenderers, kCGLPFASupportsAutomaticGraphicsSwitching,
+            ] + hardware + [_CGLPixelFormatAttribute(rawValue: 0)]
+            var count: GLint = 0
+            CGLChoosePixelFormat(&attrs, &pixelFormat, &count)
+        }
         precondition(pixelFormat != nil, "No OpenGL pixel format")
         CGLCreateContext(pixelFormat, nil, &context)
         CGLSetCurrentContext(context)
