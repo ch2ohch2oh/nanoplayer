@@ -1,0 +1,120 @@
+name: Release
+
+# To release: raise CFBundleShortVersionString and CFBundleVersion in
+# Resources/Info.plist, commit, then push a matching tag, such as v1.0.1.
+# Started by hand, it does everything except publish.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: xcode-27
+    timeout-minutes: 30
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.3.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Check that the tag matches the app version
+        if: github.ref_type == 'tag'
+        run: |
+          version=$(plutil -extract CFBundleShortVersionString raw Resources/Info.plist)
+          if [ "$GITHUB_REF_NAME" != "v$version" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match app version $version"
+            exit 1
+          fi
+
+      - name: Build
+        run: ./build.sh
+
+      - name: Test
+        run: swift test
+
+      - name: Package
+        # The website and README link to this exact file name.
+        run: ditto -c -k --keepParent dist/NanoPlayer.app NanoPlayer.zip
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: app
+          path: NanoPlayer.zip
+
+  # Plays a song and a film with the finished app on the oldest macOS it supports.
+  play:
+    needs: build
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: app
+
+      - name: Make a song and a film
+        run: |
+          HOMEBREW_NO_AUTO_UPDATE=1 brew install --quiet ffmpeg
+          mkdir media shots
+          ffmpeg -v error -f lavfi -i sine=220:d=60 media/song.mp3
+          ffmpeg -v error -f lavfi -i testsrc2=s=1280x720:d=60 -f lavfi -i sine=220:d=60 -pix_fmt yuv420p media/film.mp4
+
+      - name: Play them
+        run: |
+          sw_vers
+          ditto -x -k NanoPlayer.zip .
+          codesign --verify --deep --strict NanoPlayer.app
+          for file in song.mp3 film.mp4; do
+            open -a "$PWD/NanoPlayer.app" "media/$file"
+            sleep 26
+            screencapture -x "shots/$file.png" || true
+            pgrep -x NanoPlayer || { echo "::error::NanoPlayer quit while playing $file"; exit 1; }
+            # A file is listed as recent once it has played for 20 seconds.
+            defaults export com.nanoplayer.app - | plutil -extract recents raw - | base64 -d | grep -q "$file" ||
+              { echo "::error::NanoPlayer did not play $file"; exit 1; }
+          done
+
+      - name: Show any crash
+        if: failure()
+        run: cat ~/Library/Logs/DiagnosticReports/NanoPlayer* | head -150 || true
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: shots
+          path: shots
+
+  publish:
+    if: github.ref_type == 'tag'
+    needs: play
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: app
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          cat > notes.md <<'NOTES'
+          **Requires macOS 15 or later and an Apple silicon Mac.**
+
+          ### Install
+
+          1. Download `NanoPlayer.zip` below, unzip it and drag NanoPlayer to Applications, replacing the old version.
+          2. Open NanoPlayer. macOS will say it can't verify the app, because it isn't notarized by Apple. Close the message.
+          3. Go to **System Settings > Privacy & Security**, scroll down and click **Open Anyway**.
+
+          You need to do this once for each version.
+
+          NanoPlayer's own code is under the MIT license. The app also contains mpv, FFmpeg and other libraries, some under the GPL. Their licenses and links to their source code are inside the app, in `Contents/Resources/Licenses`.
+          NOTES
+          gh release create "$TAG" NanoPlayer.zip --verify-tag \
+            --title "NanoPlayer ${TAG#v}" --notes-file notes.md --generate-notes

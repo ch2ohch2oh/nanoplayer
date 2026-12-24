@@ -6,6 +6,7 @@ cd "$(dirname "$0")"
 # Homebrew's libraries for the oldest macOS it still builds mpv for.
 TAG=arm64_sequoia
 DEPS=.deps/lib
+LICENSES=.deps/licenses
 APP=dist/NanoPlayer.app
 
 collect=0
@@ -15,7 +16,7 @@ for arg in "$@"; do
         *) echo "usage: $0 [--deps]" >&2; exit 2 ;;
     esac
 done
-[ -f "$DEPS/libmpv.2.dylib" ] || collect=1
+[ -f "$DEPS/libmpv.2.dylib" ] && [ -f "$LICENSES/SOURCES.txt" ] || collect=1
 
 is_system() { case "$1" in /usr/lib/*|/System/*) return 0 ;; *) return 1 ;; esac; }
 install_id() { otool -D "$1" | tail -n 1; }
@@ -47,10 +48,36 @@ locate() {
     esac
 }
 
+# credit PACKAGE DIR OUT: copies the package's license files, and notes where its source is.
+credit() {
+    local info="$2.json" field
+    field() { plutil -extract "$1" raw "$info"; }
+    mkdir -p "$3/$1"
+    find "$2" -maxdepth 1 ! -type d \( -iname 'COPYING*' -o -iname 'LICEN[SC]E*' -o -iname 'COPYRIGHT*' -o -iname 'NOTICE*' \) \
+        -exec cp -L {} "$3/$1/" \;
+    if [ -z "$(ls "$3/$1")" ]; then
+        # glib's package has no license text, but FFmpeg's has the same one.
+        case "$(field license)" in
+            LGPL-2.1-*) cp "$3/ffmpeg/COPYING.LGPLv2.1" "$3/$1/" ;;
+            *) echo "no license text for $1" >&2; return 1 ;;
+        esac
+    fi
+    {
+        echo "$1 $(field versions.stable)"
+        echo "  License: $(field license)"
+        echo "  Source:  $(field urls.stable.url)"
+        echo "  Recipe:  https://github.com/Homebrew/homebrew-core/blob/$(field tap_git_head)/$(field ruby_source_path)"
+        echo
+    } >> "$3/SOURCES.txt"
+}
+
 collect_deps() {
     local work=.deps/work queue package path file name ref target rp i=0
     rm -rf "$work"
-    mkdir -p "$work/packages" "$work/lib"
+    mkdir -p "$work/packages" "$work/lib" "$work/licenses"
+    printf '%s\n' "NanoPlayer includes these libraries, unchanged apart from where they look for each other." \
+        "Each one's source code is at the Source link. The Recipe shows how Homebrew built it," \
+        "with any patches. Their license texts are in the folders beside this file." "" > "$work/licenses/SOURCES.txt"
     queue=("mpv lib/libmpv.2.dylib")
     while [ "$i" -lt "${#queue[@]}" ]; do
         read -r package path <<< "${queue[$i]}"; i=$((i + 1))
@@ -59,6 +86,7 @@ collect_deps() {
         if [ ! -d "$work/packages/$package" ]; then
             echo "Downloading $package"
             download "$package" "$work/packages/$package"
+            credit "$package" "$work/packages/$package" "$work/licenses"
         fi
         file="$work/packages/$package/$path"
         cp "$file" "$work/lib/$name"
@@ -77,8 +105,9 @@ collect_deps() {
         install_name_tool "${args[@]}" "$work/lib/$name" 2> >(grep -v 'will invalidate the code signature' >&2 || true)
         codesign --force --sign - "$work/lib/$name" 2>/dev/null
     done
-    rm -rf "$DEPS"
+    rm -rf "$DEPS" "$LICENSES"
     mv "$work/lib" "$DEPS"
+    mv "$work/licenses" "$LICENSES"
     rm -rf "$work"
     echo "Collected $(ls "$DEPS" | wc -l | tr -d ' ') libraries into $DEPS"
 }
@@ -94,6 +123,8 @@ cp "$BIN" "$APP/Contents/MacOS/NanoPlayer"
 cp "$DEPS"/*.dylib "$APP/Contents/Frameworks/"
 cp -R Resources/. "$APP/Contents/Resources/"
 mv "$APP/Contents/Resources/Info.plist" "$APP/Contents/Info.plist"
+cp -R "$LICENSES" "$APP/Contents/Resources/Licenses"
+cp LICENSE "$APP/Contents/Resources/Licenses/NanoPlayer.txt"
 
 # The app needs the newest macOS that any of its libraries was built for.
 MIN="$(for f in "$APP"/Contents/Frameworks/*.dylib; do
