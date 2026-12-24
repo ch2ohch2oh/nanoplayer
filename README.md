@@ -2,16 +2,22 @@
 
 A minimal video and audio player for macOS, built on [libmpv](https://mpv.io).
 
+<img src="docs/film.png" width="800" alt="A film playing, with the controls showing along the bottom">
+
+<img src="docs/music.png" width="392" alt="The music window with NanoPlayer's own cover: a gold sun over black water"> <img src="docs/mini.png" width="392" alt="The mini player: title, playback buttons and timeline">
+
+<sub>The film and songs are made up.</sub>
+
 ## Build
 
-Needs an Apple silicon Mac, Xcode and mpv (`brew install mpv`).
+Needs an Apple silicon Mac and Xcode. The first build downloads libmpv and its libraries.
 
     ./build.sh          # builds dist/NanoPlayer.app
-    ./build.sh --deps   # also collects libmpv again, after upgrading it
+    ./build.sh --deps   # also downloads the newest libmpv again
     swift test
 
-The app carries its own copy of libmpv, so it needs at least the macOS version those
-libraries were built for. `build.sh` writes that version into the app.
+The app carries its own copy of libmpv and needs nothing else installed. `build.sh` uses
+Homebrew's libraries for macOS 15, so the app is built for macOS 15 and later.
 
 ## Code
 

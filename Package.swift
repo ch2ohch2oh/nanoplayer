@@ -6,7 +6,7 @@ let deps = "\(Context.packageDirectory)/.deps/lib"
 
 let package = Package(
     name: "NanoPlayer",
-    platforms: [.macOS(.v14)],
+    platforms: [.macOS("15.0")],
     targets: [
         .target(name: "Cmpv"),
         .target(name: "NanoCore"),
