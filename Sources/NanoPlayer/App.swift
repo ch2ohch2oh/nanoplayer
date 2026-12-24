@@ -9,6 +9,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     private var window: NSWindow!
     private var awake: NSObjectProtocol?
     private let recentMenu = NSMenu(title: "Open Recent")
+    private var rightClickMenu: NSMenu?
     private var frameAfterFullScreen = false
 
     func applicationDidFinishLaunching(_ n: Notification) {
@@ -49,6 +50,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             guard let self, self.view.mode == .video || self.view.isFullScreen else { return }
             self.window.toggleFullScreen(nil)
         }
+        view.contextMenu = { [weak self] in self?.contextMenu() }
         view.onKeepOnTop = { [weak self] in
             guard let self else { return }
             let on = self.window.level != .floating
@@ -115,10 +117,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         case .resumed(let t):
             view.say("Resumed at \(TimeCode.format(t))", button: "Start over", seconds: 6) { [weak self] in self?.player.seek(to: 0, exact: true) }
         case .failed(let name): view.say("Can’t play \(name)", seconds: 4)
+        case .screenshot(let folder): view.say(folder.map { "Screenshot saved to \($0)" } ?? "Couldn’t save the screenshot", seconds: folder == nil ? 4 : 1.3)
         case .closed:
             // The path is briefly empty between two files too.
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [self] in
                 guard !player.hasFile, view.mode != .start else { return }
+                if view.isFullScreen { window.toggleFullScreen(nil) }
                 view.setMode(.start)
                 sizedFor = .zero
                 sizeWindow()
@@ -179,6 +183,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     @objc private func clearRecent() { Store.recents = []; if view.mode == .start { view.setMode(.start) } }
     @objc private func key(_ i: NSMenuItem) { view.perform(key: i.representedObject as! String) }
     @objc private func tracks() { view.toggle(.tracks) }
+    @objc private func closeFile() { player.close() }
+    @objc private func showInFinder() { if player.isLocal, let u = player.url { NSWorkspace.shared.activateFileViewerSelecting([u]) } }
     @objc private func addSubs() { view.addSubtitles() }
 
     func validateMenuItem(_ i: NSMenuItem) -> Bool {
@@ -191,15 +197,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             return player.hasFile
         }
         if i.action == #selector(tracks) || i.action == #selector(addSubs) { return view.mode == .video }
+        if i.action == #selector(closeFile) { return player.hasFile }
         return true
     }
 
     func menuWillOpen(_ m: NSMenu) {
+        if m === rightClickMenu { view.contextMenuOpen = true }
         // Single-key shortcuts are only displayed here. The window handles the keys itself,
         // so typing in a text field never triggers them.
         for i in m.items where i.action == #selector(key) { i.keyEquivalent = i.representedObject as! String; i.keyEquivalentModifierMask = i.keyEquivalent == "S" ? .shift : [] }
     }
-    func menuDidClose(_ m: NSMenu) { for i in m.items where i.action == #selector(key) { i.keyEquivalent = "" } }
+    func menuDidClose(_ m: NSMenu) {
+        if m === rightClickMenu { view.contextMenuOpen = false }
+        for i in m.items where i.action == #selector(key) { i.keyEquivalent = "" }
+    }
     func menuNeedsUpdate(_ m: NSMenu) {
         guard m === recentMenu else { return }
         m.removeAllItems()
@@ -213,6 +224,42 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         m.addItem(withTitle: "Clear Menu", action: #selector(clearRecent), keyEquivalent: "").target = self
     }
 
+    private func item(_ t: String, _ a: Selector?, _ k: String = "", _ mods: NSEvent.ModifierFlags = .command, target: AnyObject? = nil) -> NSMenuItem {
+        let i = NSMenuItem(title: t, action: a, keyEquivalent: k)
+        i.keyEquivalentModifierMask = mods
+        i.target = target
+        return i
+    }
+    /// An item for one of the window's single-key commands.
+    private func k(_ t: String, _ key: String) -> NSMenuItem {
+        let i = item(t, #selector(self.key(_:)), target: self)
+        i.representedObject = key
+        return i
+    }
+
+    /// Only what applies right now, so it stays short.
+    private func contextMenu() -> NSMenu {
+        let m = NSMenu(), line = NSMenuItem.separator
+        m.delegate = self
+        let video = view.mode == .video
+        if view.mode == .start {
+            m.addItem(item("Open File…", #selector(openFile), "o", target: self))
+        } else {
+            m.addItem(k(player.isPlaying ? "Pause" : "Play", " "))
+            if player.queue.count > 1 { [k("Previous File", "b"), k("Next File", "n"), k("Playlist", "p")].forEach(m.addItem) }
+            m.addItem(line())
+            if video { [item("Subtitles and Audio", #selector(tracks), target: self), k("Take Screenshot", "S"), k("Full Screen", "f")].forEach(m.addItem) }
+        }
+        m.addItem(k("Keep on Top", "t"))
+        if view.mode != .start {
+            m.addItem(line())
+            if player.isLocal { m.addItem(item("Show in Finder", #selector(showInFinder), target: self)) }
+            m.addItem(item("Close File", #selector(closeFile), "w", [.command, .shift], target: self))
+        }
+        rightClickMenu = m
+        return m
+    }
+
     private func makeMenus() {
         let main = NSMenu()
         func menu(_ title: String, _ items: [NSMenuItem]) {
@@ -222,17 +269,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             top.submenu = m
             main.addItem(top)
             if title == "Window" { NSApp.windowsMenu = m }
-        }
-        func item(_ t: String, _ a: Selector?, _ k: String = "", _ mods: NSEvent.ModifierFlags = .command, target: AnyObject? = nil) -> NSMenuItem {
-            let i = NSMenuItem(title: t, action: a, keyEquivalent: k)
-            i.keyEquivalentModifierMask = mods
-            i.target = target
-            return i
-        }
-        func k(_ t: String, _ key: String) -> NSMenuItem {
-            let i = item(t, #selector(self.key(_:)), target: self)
-            i.representedObject = key
-            return i
         }
         func arrow(_ c: Int) -> String { String(UnicodeScalar(c)!) }
         let line = NSMenuItem.separator
@@ -244,7 +280,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         recent.submenu = recentMenu
         recentMenu.delegate = self
         menu("File", [item("Open File…", #selector(openFile), "o", target: self), recent, line(),
-                      k("Take Screenshot", "S"), line(), item("Close", #selector(NSWindow.performClose(_:)), "w")])
+                      k("Take Screenshot", "S"), line(), item("Close File", #selector(closeFile), "w", [.command, .shift], target: self),
+                      item("Close Window", #selector(NSWindow.performClose(_:)), "w")])
         menu("Edit", [item("Cut", #selector(NSText.cut(_:)), "x"), item("Copy", #selector(NSText.copy(_:)), "c"),
                       item("Paste", #selector(NSText.paste(_:)), "v"), item("Select All", #selector(NSText.selectAll(_:)), "a")])
         menu("Playback", [k("Play or Pause", " "), k("Back 5 Seconds", arrow(NSLeftArrowFunctionKey)), k("Forward 5 Seconds", arrow(NSRightArrowFunctionKey)),

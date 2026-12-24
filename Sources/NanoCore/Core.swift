@@ -70,6 +70,12 @@ public enum Library {
         return (Array(same[..<i]), Array(same[(i + 1)...]))
     }
 
+    /// Whether two files look like parts of one thing, such as the lectures of a course: same kind, same folder.
+    public static func belongTogether(_ a: URL, _ b: URL) -> Bool {
+        a.isFileURL && b.isFileURL && MediaKind.of(a) == MediaKind.of(b)
+            && a.deletingLastPathComponent().standardizedFileURL == b.deletingLastPathComponent().standardizedFileURL
+    }
+
     /// Expands folders (recursively) into the playable files inside them.
     public static func expand(_ urls: [URL]) -> [URL] {
         urls.flatMap { url -> [URL] in

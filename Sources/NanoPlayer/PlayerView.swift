@@ -13,7 +13,7 @@ final class PlayerView: NSView {
     private let titleLabel = label("", 13, .semibold)
     let bar = ControlBar()
     private let popup = MenuPanel(), playlist = PlaylistPanel()
-    private let preview = HoverPreview(), banner = Banner()
+    private let preview = HoverPreview(), banner = Banner(), dropHint = DropHint()
     private let spinner = NSProgressIndicator()
     private let thumbs = Thumbnailer()
 
@@ -31,6 +31,9 @@ final class PlayerView: NSView {
     var onOpenPanel: () -> Void = {}
     var onFullScreen: () -> Void = {}
     var onKeepOnTop: () -> Void = {}
+    var contextMenu: () -> NSMenu? = { nil }
+    /// Keeps the controls and the pointer in place while the right-click menu is up.
+    var contextMenuOpen = false { didSet { if !contextMenuOpen { wake() } } }
     var isFullScreen: Bool { window?.styleMask.contains(.fullScreen) ?? false }
 
     init(player: Player) {
@@ -43,7 +46,7 @@ final class PlayerView: NSView {
         spinner.style = .spinning
         spinner.isDisplayedWhenStopped = false
         spinner.appearance = NSAppearance(named: .darkAqua)
-        for v in [video, noCover, topShade, bottomShade, titleLabel, spinner, bar, preview, popup, playlist, start, banner] as [NSView] { addSubview(v) }
+        for v in [video, noCover, topShade, bottomShade, titleLabel, spinner, bar, preview, popup, playlist, start, dropHint, banner] as [NSView] { addSubview(v) }
         popup.isHidden = true
         registerForDraggedTypes([.fileURL, .URL])
         wire()
@@ -63,7 +66,7 @@ final class PlayerView: NSView {
         bar.more.onClick = { [weak self] in self?.toggle(.more) }
         bar.fullscreen.onClick = { [weak self] in self?.onFullScreen() }
         bar.speedChip.onClick = { [weak self] in self?.player.setSpeed(1) }
-        bar.modeChip.onClick = { [weak self] in self?.player.setEndMode(.next); self?.say(EndMode.next.message) }
+        bar.loop.onClick = { [weak self] in self?.player.stopLooping(); self?.say("Loop off") }
         bar.onGoTo = { [weak self] in self?.player.seek(to: $0, exact: true) }
         bar.onMessage = { [weak self] in self?.say($0) }
         bar.onEditingEnded = { [weak self] in self?.focus(); self?.wake() }
@@ -101,7 +104,7 @@ final class PlayerView: NSView {
         bar.showsInfo = audio && player.hasCover
         bar.isHidden = m == .start
         topShade.isHidden = m != .video
-        bottomShade.isHidden = m == .start
+        bottomShade.isHidden = m == .start || (audio && !player.hasCover)
         titleLabel.isHidden = m != .video
         player.set("panscan", audio ? "1" : "0")
         raisedSubs = nil
@@ -135,7 +138,8 @@ final class PlayerView: NSView {
         super.layout()
         let b = bounds
         bar.scale = isFullScreen && mode == .video ? 1.25 : 1
-        for v in [video, noCover, start] as [NSView] { v.frame = b }
+        bar.fullScreen = isFullScreen
+        for v in [video, noCover, start, dropHint] as [NSView] { v.frame = b }
         let h = bar.height
         bar.frame = NSRect(x: 0, y: 0, width: b.width, height: h)
         bottomShade.frame = NSRect(x: 0, y: 0, width: b.width, height: h * 1.6)
@@ -161,7 +165,7 @@ final class PlayerView: NSView {
 
     private var holdChrome: Bool {
         guard mode == .video else { return true }
-        return !player.isPlaying || openMenu != nil || !playlist.isHidden || bar.volumeSlider.dragging || bar.isEditingTime || !preview.isHidden
+        return !player.isPlaying || openMenu != nil || !playlist.isHidden || bar.volumeSlider.dragging || bar.isEditingTime || !preview.isHidden || contextMenuOpen
             || (window?.isKeyWindow == true && bar.frame.contains(mouse) && bar.bounds.height > 0)
     }
     private var mouse: NSPoint { convert(window?.mouseLocationOutsideOfEventStream ?? .zero, from: nil) }
@@ -249,10 +253,10 @@ final class PlayerView: NSView {
             let list = p.queue.count > 1, chapters = !p.chapters.isEmpty
             rows.append((NSView(), list || chapters ? 4 : 6))
             if list || chapters { rows.append(MenuRows.divider()) }
-            if list { rows.append(MenuRows.item("Playlist", note: "\(p.queue.count) files ›", checkable: false) { [weak self] in self?.togglePlaylist() }) }
-            if chapters { rows.append(MenuRows.item("Chapters", note: "\(p.chapterTitle ?? "") ›", checkable: false) { [weak self] in self?.show(.chapters) }) }
+            if list { rows.append(MenuRows.item("Playlist", note: "\(p.queue.count) files", checkable: false, opens: true) { [weak self] in self?.togglePlaylist() }) }
+            if chapters { rows.append(MenuRows.item("Chapters", note: p.chapterTitle ?? "", checkable: false, opens: true) { [weak self] in self?.show(.chapters) }) }
         case .chapters:
-            rows.append(MenuRows.item("‹ Back", checkable: false) { [weak self] in self?.show(.more) })
+            rows.append(MenuRows.item("Back", goesBack: true) { [weak self] in self?.show(.more) })
             for (i, c) in p.chapters.enumerated() {
                 rows.append(MenuRows.item(c.title, note: TimeCode.format(c.time), on: i == p.chapterIndex) { [weak self] in
                     p.seek(to: c.time, exact: true); self?.closePanels()
@@ -302,7 +306,10 @@ final class PlayerView: NSView {
 
     override var acceptsFirstResponder: Bool { true }
 
+    override func menu(for e: NSEvent) -> NSMenu? { closePanels(); return contextMenu() }
+
     override func mouseDown(with e: NSEvent) {
+        if e.modifierFlags.contains(.control) { rightMouseDown(with: e); return }
         pressEvent = e
         pressConsumed = false
         if bar.isEditingTime { focus(); pressConsumed = true } else if bar.endedEditing(with: e) { pressConsumed = true }
@@ -373,6 +380,7 @@ final class PlayerView: NSView {
                 self.speedBeforeHold = self.player.speed
                 self.player.setSpeed(2)
                 self.player.play()
+                self.say("Playing at 2×", seconds: .infinity)
             }
             spaceTimer = work
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.35, execute: work)
@@ -389,7 +397,7 @@ final class PlayerView: NSView {
         guard spaceDown else { return }
         spaceDown = false
         spaceTimer?.cancel()
-        if let s = speedBeforeHold { player.setSpeed(s); speedBeforeHold = nil } else if toggle { player.togglePause() }
+        if let s = speedBeforeHold { player.setSpeed(s); speedBeforeHold = nil; banner.dismiss() } else if toggle { player.togglePause() }
     }
 
     /// Runs a single-key command. The menu bar uses the same keys.
@@ -406,8 +414,7 @@ final class PlayerView: NSView {
             let s = Speed.next(after: player.speed, up: key == "]")
             player.setSpeed(s); say("Speed \(Speed.label(s))")
         case ",", ".": player.step(back: key == ",")
-        case "S":
-            player.command("screenshot", "subtitles"); say("Screenshot saved to Desktop")
+        case "S": if mode == .video { player.screenshot() }
         default:
             switch key.lowercased() {
             case "m": say(player.silent ? "Sound on" : "Muted"); player.toggleMute()
@@ -429,7 +436,16 @@ final class PlayerView: NSView {
 
     // MARK: Dropping files
 
-    override func draggingEntered(_ s: NSDraggingInfo) -> NSDragOperation { .copy }
+    override func draggingEntered(_ s: NSDraggingInfo) -> NSDragOperation {
+        let urls = s.draggingPasteboard.readObjects(forClasses: [NSURL.self]) as? [URL] ?? []
+        let subtitles = !urls.isEmpty && urls.allSatisfy { MediaKind.of($0) == .subtitle }
+        // Subtitles alone have nothing to go with until a video is open.
+        if subtitles, mode != .video { return [] }
+        dropHint.show(subtitles ? "Drop to add subtitles" : "Drop to play")
+        return .copy
+    }
+    override func draggingExited(_ s: NSDraggingInfo?) { dropHint.show(nil) }
+    override func draggingEnded(_ s: NSDraggingInfo) { dropHint.show(nil) }
     override func performDragOperation(_ s: NSDraggingInfo) -> Bool { openFrom(s.draggingPasteboard) }
     func openFrom(_ pb: NSPasteboard) -> Bool {
         var urls = pb.readObjects(forClasses: [NSURL.self]) as? [URL] ?? []

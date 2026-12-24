@@ -37,6 +37,14 @@ final class CoreTests: XCTestCase {
                        ["Ep 1.mp4", "Ep 2.mkv", "Ep 10.mkv", "song.mp3"])
     }
 
+    func testBelongTogether() {
+        func f(_ p: String) -> URL { URL(fileURLWithPath: p) }
+        XCTAssertTrue(Library.belongTogether(f("/a/1.mp4"), f("/a/2.mkv")))
+        XCTAssertFalse(Library.belongTogether(f("/a/1.mp4"), f("/b/2.mp4")))
+        XCTAssertFalse(Library.belongTogether(f("/a/1.mp4"), f("/a/song.mp3")))
+        XCTAssertFalse(Library.belongTogether(f("/a/1.mp4"), URL(string: "https://example.com/a/2.mp4")!))
+    }
+
     func testResume() {
         XCTAssertFalse(Resume.isWorthKeeping(time: 7, duration: 30, ended: false))
         XCTAssertTrue(Resume.isWorthKeeping(time: 12, duration: 30, ended: false))

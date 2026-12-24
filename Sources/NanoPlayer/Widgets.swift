@@ -79,12 +79,90 @@ extension NSString {
     }
 }
 
+enum Icon {
+    // Two icons are drawn here instead of taken from Apple's symbols.
+    /// Apple has no plain captions box, only a speech bubble.
+    static let captions = "nano.captions"
+    /// Apple squeezes the 1 into a corner, where it's hard to read. This one has it in the middle.
+    static let loop = "nano.loop"
+
+    static func image(_ name: String, size: CGFloat, weight: NSFont.Weight = .medium, color: NSColor = .white) -> NSImage? {
+        if name == captions { return captionsBox(size / 14, color) }
+        if name == loop { return loopOne(size / 15, color) }
+        return NSImage(systemSymbolName: name, accessibilityDescription: nil)?
+            .withSymbolConfiguration(.init(pointSize: size, weight: weight).applying(.init(paletteColors: [color])))
+    }
+
+    /// Two arrows chasing each other around a 1.
+    private static func loopOne(_ k: CGFloat, _ color: NSColor) -> NSImage {
+        NSImage(size: NSSize(width: 19 * k, height: 17 * k), flipped: false) { _ in
+            color.set()
+            // Drawn around the middle, so the second arrow is the first one turned half way.
+            let toMiddle = NSAffineTransform()
+            toMiddle.translateX(by: 9.5 * k, yBy: 8.5 * k)
+            toMiddle.scale(by: k)
+            toMiddle.concat()
+            let right: CGFloat = 7.75, top: CGFloat = 5.6, corner: CGFloat = 3.6
+            for _ in 0..<2 {
+                let line = NSBezierPath()
+                line.lineWidth = 1.4
+                line.lineCapStyle = .round
+                line.move(to: NSPoint(x: -right, y: -0.6))
+                line.line(to: NSPoint(x: -right, y: top - corner))
+                line.appendArc(withCenter: NSPoint(x: corner - right, y: top - corner), radius: corner, startAngle: 180, endAngle: 90, clockwise: true)
+                line.line(to: NSPoint(x: right - 3.8, y: top))
+                line.stroke()
+                let head = NSBezierPath()
+                head.lineWidth = 0.7
+                head.lineJoinStyle = .round
+                head.move(to: NSPoint(x: right - 4, y: top + 2))
+                head.line(to: NSPoint(x: right - 1.1, y: top))
+                head.line(to: NSPoint(x: right - 4, y: top - 2))
+                head.close()
+                head.fill()
+                head.stroke()
+                let halfTurn = NSAffineTransform()
+                halfTurn.rotate(byDegrees: 180)
+                halfTurn.concat()
+            }
+            let one = NSBezierPath()
+            one.lineWidth = 1.35
+            one.lineCapStyle = .round
+            one.lineJoinStyle = .round
+            one.move(to: NSPoint(x: -1.05, y: 1.2))
+            one.line(to: NSPoint(x: 0.6, y: 2.4))
+            one.line(to: NSPoint(x: 0.6, y: -2.4))
+            one.stroke()
+            return true
+        }
+    }
+
+    /// Two lines of text low in a screen, as heavy as a medium symbol.
+    private static func captionsBox(_ k: CGFloat, _ color: NSColor) -> NSImage {
+        NSImage(size: NSSize(width: 18 * k, height: 15 * k), flipped: false) { _ in
+            color.set()
+            let line = 1.4 * k
+            let screen = NSBezierPath(roundedRect: NSRect(x: 1 * k + line / 2, y: 1 * k + line / 2, width: 16 * k - line, height: 13 * k - line), xRadius: 2.6 * k, yRadius: 2.6 * k)
+            screen.lineWidth = line
+            screen.stroke()
+            for (x, y, w) in [(4, 6.7, 6), (11.2, 6.7, 2.8), (4, 4, 2.8), (8, 4, 6)] as [(CGFloat, CGFloat, CGFloat)] {
+                NSBezierPath(roundedRect: NSRect(x: x * k, y: y * k, width: w * k, height: line), xRadius: line / 2, yRadius: line / 2).fill()
+            }
+            return true
+        }
+    }
+}
+
 /// The one button type in the app: an icon, a small pill, a segment, a menu row or a solid button.
 final class FlatButton: NSButton {
     enum Look { case icon, chip, segment, row, solid }
     let look: Look
     var symbol = "" { didSet { needsDisplay = true } }
     var symbolSize: CGFloat = 15
+    /// The widest of a button's symbols. They all start where it does, so the part they share stays put.
+    var widestSymbol: String?
+    /// A row that leads to another list, and one that leads back.
+    var opens = false, goesBack = false
     var note = ""
     /// Leaves room on the left for a check mark.
     var checkable = true
@@ -134,11 +212,9 @@ final class FlatButton: NSButton {
         switch look {
         case .icon:
             if active { fill(.white.withAlphaComponent(0.2)) } else if lit { fill(.white.withAlphaComponent(0.14)) }
-            let config = NSImage.SymbolConfiguration(pointSize: symbolSize, weight: .medium)
-                .applying(.init(paletteColors: [.white]))
-            if let img = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?.withSymbolConfiguration(config) {
-                let s = img.size
-                img.draw(in: NSRect(x: r.midX - s.width / 2, y: r.midY - s.height / 2, width: s.width, height: s.height),
+            if let img = Icon.image(symbol, size: symbolSize) {
+                let s = img.size, widest = widestSymbol.flatMap { Icon.image($0, size: symbolSize)?.size.width } ?? s.width
+                img.draw(in: NSRect(x: r.midX - widest / 2, y: r.midY - s.height / 2, width: s.width, height: s.height),
                          from: .zero, operation: .sourceOver, fraction: isEnabled ? 1 : 0.4, respectFlipped: true, hints: nil)
             }
         case .chip:
@@ -154,7 +230,15 @@ final class FlatButton: NSButton {
         case .row:
             if lit { fill(.white.withAlphaComponent(0.08)) }
             let font = Theme.font(13), y = r.midY - 8
-            if active { ("✓" as NSString).draw(at: NSPoint(x: 10, y: y), withAttributes: [.font: Theme.font(12, .medium), .foregroundColor: NSColor.white]) }
+            /// Centered on `x` and on the row.
+            func mark(_ name: String, _ size: CGFloat, _ x: CGFloat, _ color: NSColor) {
+                guard let img = Icon.image(name, size: size, weight: .semibold, color: color) else { return }
+                img.draw(in: NSRect(x: x - img.size.width / 2, y: r.midY - img.size.height / 2, width: img.size.width, height: img.size.height),
+                         from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+            }
+            if active { mark("checkmark", 10, 16, .white) } else if goesBack { mark("chevron.left", 10, 15, .white) }
+            if opens { mark("chevron.right", 9, r.maxX - 13, Theme.quiet) }
+            let right = r.maxX - (opens ? 22 : 10)
             let noteAttr: [NSAttributedString.Key: Any] = [.font: Theme.font(12), .foregroundColor: Theme.quiet]
             let noteWidth = min(130, ceil((note as NSString).size(withAttributes: noteAttr).width))
             let p = NSMutableParagraphStyle(); p.lineBreakMode = .byTruncatingTail
@@ -166,9 +250,9 @@ final class FlatButton: NSButton {
                 NSColor.white.setFill(); NSBezierPath(roundedRect: NSRect(x: track.minX, y: track.minY, width: 72 * progress, height: 3), xRadius: 1.5, yRadius: 1.5).fill()
                 reserved = 112 + 72 - noteWidth
             }
-            (note as NSString).draw(in: NSRect(x: r.maxX - 10 - noteWidth, y: y, width: noteWidth + 1, height: 18),
+            (note as NSString).draw(in: NSRect(x: right - noteWidth, y: y, width: noteWidth + 1, height: 18),
                                     withAttributes: noteAttr.merging([.paragraphStyle: p]) { $1 })
-            (title as NSString).draw(in: NSRect(x: textX, y: y, width: r.width - textX - noteWidth - reserved - 20, height: 18),
+            (title as NSString).draw(in: NSRect(x: textX, y: y, width: right - 10 - textX - noteWidth - reserved, height: 18),
                                      withAttributes: [.font: font, .foregroundColor: NSColor.white, .paragraphStyle: p])
         }
     }
@@ -226,9 +310,12 @@ final class Banner: NSView {
         alphaValue = 1
         superview?.needsLayout = true
         hide?.cancel()
-        let work = DispatchWorkItem { [weak self] in self?.dismiss() }
-        hide = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + seconds, execute: work)
+        // An endless message stays until it is dismissed or replaced.
+        if seconds.isFinite {
+            let work = DispatchWorkItem { [weak self] in self?.dismiss() }
+            hide = work
+            DispatchQueue.main.asyncAfter(deadline: .now() + seconds, execute: work)
+        }
         NSAccessibility.post(element: self, notification: .announcementRequested,
                              userInfo: [.announcement: message, .priority: NSAccessibilityPriorityLevel.medium.rawValue])
     }
@@ -250,6 +337,38 @@ final class Banner: NSView {
         button.frame = NSRect(x: 16 + tw + 12, y: 6, width: bw, height: 32)
     }
     override func mouseDown(with e: NSEvent) {}
+}
+
+/// Marks the window as a place to let go of a dragged file.
+final class DropHint: NSView {
+    private let text = label("", 17, .semibold)
+    init() {
+        super.init(frame: .zero)
+        wantsLayer = true
+        layer!.backgroundColor = Theme.window.withAlphaComponent(0.82).cgColor
+        text.alignment = .center
+        addSubview(text)
+        alphaValue = 0
+    }
+    required init?(coder: NSCoder) { fatalError() }
+    override func hitTest(_ p: NSPoint) -> NSView? { nil }
+
+    func show(_ message: String?) {
+        if let message { text.stringValue = message }
+        NSAnimationContext.runAnimationGroup { $0.duration = 0.12; animator().alphaValue = message == nil ? 0 : 1 }
+    }
+    override func layout() {
+        super.layout()
+        let h = text.intrinsicContentSize.height
+        text.frame = NSRect(x: 20, y: bounds.midY - h / 2, width: bounds.width - 40, height: h)
+        needsDisplay = true
+    }
+    override func draw(_ r: NSRect) {
+        let edge = NSBezierPath(roundedRect: bounds.insetBy(dx: 14, dy: 14), xRadius: 12, yRadius: 12)
+        edge.lineWidth = 1.5
+        NSColor.white.withAlphaComponent(0.5).setStroke()
+        edge.stroke()
+    }
 }
 
 class FlippedView: NSView { override var isFlipped: Bool { true } }
@@ -328,9 +447,11 @@ enum MenuRows {
         return (v, 28)
     }
 
-    static func item(_ title: String, note: String = "", on: Bool = false, checkable: Bool = true, _ action: @escaping () -> Void) -> (NSView, CGFloat) {
+    static func item(_ title: String, note: String = "", on: Bool = false, checkable: Bool = true, opens: Bool = false, goesBack: Bool = false, _ action: @escaping () -> Void) -> (NSView, CGFloat) {
         let b = FlatButton(.row, title, action)
         b.checkable = checkable
+        b.opens = opens
+        b.goesBack = goesBack
         b.note = note
         b.active = on
         if on { b.setAccessibilityValue("Selected") }

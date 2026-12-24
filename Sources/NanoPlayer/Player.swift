@@ -47,7 +47,7 @@ func withArgv<R>(_ args: [String], _ body: (UnsafeMutablePointer<UnsafePointer<C
 /// Owns the mpv core. All state here is a mirror of mpv's, refreshed from its events.
 @MainActor
 final class Player {
-    enum Event { case time, state, tracks, queue, loading, loaded, resumed(Double), videoSize, closed, failed(String) }
+    enum Event { case time, state, tracks, queue, loading, loaded, resumed(Double), videoSize, closed, failed(String), screenshot(folder: String?) }
 
     let mpv: OpaquePointer
     var onEvent: (Event) -> Void = { _ in }
@@ -96,6 +96,8 @@ final class Player {
     private var seekCount = 0
     private var pendingSeek: (Double, Bool)?
     private var lastSaved = 0.0
+    private var usualSpeed = 1.0
+    private static let screenshotReply: UInt64 = 1
 
     init() {
         // Finder-launched apps get a bare PATH; yt-dlp (for web URLs) usually lives in Homebrew's.
@@ -109,7 +111,9 @@ final class Player {
             "audio-display": "embedded-first", "cover-art-auto": "fuzzy",
             "target-prim": "bt.709", "volume-max": "100", "gapless-audio": "weak",
             "sub-font": "Helvetica Neue", "sub-font-size": "32", "sub-outline-size": "1.2", "sub-shadow-offset": "0.6",
-            "screenshot-directory": "~~desktop/", "screenshot-template": "%F %P",
+            // mpv's own "~~desktop" needs its config folder, which is off here. Finder shows colons as slashes, so no %P.
+            "screenshot-directory": FileManager.default.urls(for: .desktopDirectory, in: .userDomainMask)[0].path,
+            "screenshot-template": "%F %wH.%wM.%wS.%wT",
             "resume-playback": "yes", "watch-later-directory": support.appendingPathComponent("positions").path,
             "watch-later-options": "start,aid,sid,sub-delay,audio-delay",
             "volume": String(UserDefaults.standard.object(forKey: "volume") as? Double ?? 80),
@@ -124,6 +128,8 @@ final class Player {
         mpv_request_log_messages(mpv, ProcessInfo.processInfo.environment["NANO_LOG"] ?? "error")
         let r = mpv_initialize(mpv)
         precondition(r >= 0, "mpv failed to start: \(String(cString: mpv_error_string(r)))")
+
+        usualSpeed = Double(string("speed") ?? "") ?? 1
 
         for name in ["time-pos", "duration", "demuxer-cache-time", "volume", "speed", "sub-delay", "sub-scale"] {
             mpv_observe_property(mpv, 0, name, MPV_FORMAT_DOUBLE)
@@ -164,11 +170,16 @@ final class Player {
 
     private func handle(_ e: mpv_event) {
         switch e.event_id {
+        case MPV_EVENT_COMMAND_REPLY:
+            if e.reply_userdata == Self.screenshotReply {
+                let folder = ((string("screenshot-directory") ?? "") as NSString).lastPathComponent
+                onEvent(.screenshot(folder: e.error >= 0 ? folder : nil))
+            }
         case MPV_EVENT_START_FILE:
             awaitingFirstFrame = true
             startingName = ((string("path") ?? "") as NSString).lastPathComponent
             // Looping belongs to the file it was chosen for.
-            if endMode == .loop { setEndMode(modeBeforeLoop) }
+            stopLooping()
             seekInFlight = false
             pendingSeek = nil
             time = 0; duration = 0; bufferedTo = 0; ended = false; videoSize = .zero
@@ -303,6 +314,8 @@ final class Player {
             return
         }
         savePosition()
+        // A speed chosen for one lecture suits the next one, but not whatever else is opened later.
+        if !(url.map { Library.belongTogether($0, first) } ?? false) { setSpeed(usualSpeed) }
         func name(_ u: URL) -> String { u.isFileURL ? u.path : u.absoluteString }
         commandSync("loadfile", name(first), "replace")
         awaitingNeighbours = media.count == 1 && input.count == 1 && input[0] == first && first.isFileURL ? first : nil
@@ -384,6 +397,8 @@ final class Player {
     }
     func setSpeed(_ s: Double) { set("speed", String(s)) }
     func select(_ type: String, _ id: Int?) { set(type, id.map(String.init) ?? "no") }
+    /// Reports back with a `screenshot` event: the folder the file is in, or nil if it couldn't be saved.
+    func screenshot() { _ = withArgv(["screenshot", "subtitles"]) { mpv_command_async(mpv, Self.screenshotReply, $0) } }
     func step(back: Bool) { command(back ? "frame-back-step" : "frame-step") }
     func next() { if hasNext { savePosition(); command("playlist-next"); set("pause", "no") } }
     func previous() {
@@ -401,6 +416,9 @@ final class Player {
         }
         onEvent(.state)
     }
+
+    /// Goes back to whatever was chosen before looping.
+    func stopLooping() { if endMode == .loop { setEndMode(modeBeforeLoop) } }
 
     func setSubDelay(_ d: Double) { set("sub-delay", String(format: "%.1f", d)) }
     func setSubScale(_ s: Double) { set("sub-scale", String(format: "%.1f", min(2, max(0.5, s)))) }
