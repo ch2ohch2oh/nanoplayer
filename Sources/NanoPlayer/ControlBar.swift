@@ -52,11 +52,11 @@ final class TimelineView: NSView {
             NSBezierPath(roundedRect: seg, xRadius: h / 2, yRadius: h / 2).addClip()
             NSColor.white.withAlphaComponent(0.36).setFill(); seg.fill()
             if drawn.1 > a { NSColor.white.withAlphaComponent(0.2).setFill(); NSRect(x: a, y: y, width: min(b, drawn.1) - a, height: h).fill(using: .sourceOver) }
-            if drawn.0 > a { NSColor.white.setFill(); NSRect(x: a, y: y, width: min(b, drawn.0) - a, height: h).fill() }
+            if drawn.0 > a { Theme.gold.setFill(); NSRect(x: a, y: y, width: min(b, drawn.0) - a, height: h).fill() }
             NSGraphicsContext.restoreGraphicsState()
         }
         if hovering || dragging {
-            NSColor.white.setFill()
+            Theme.gold.setFill()
             let cx = min(bounds.width - 7, max(7, drawn.0))
             NSBezierPath(ovalIn: NSRect(x: cx - 7, y: bounds.midY - 7, width: 14, height: 14)).fill()
         }
@@ -114,7 +114,7 @@ final class VolumeSlider: NSView {
         let x = track.minX + track.width * value / 100
         NSColor.white.withAlphaComponent(0.36).setFill()
         NSBezierPath(roundedRect: track, xRadius: 2, yRadius: 2).fill()
-        NSColor.white.setFill()
+        Theme.gold.setFill()
         NSBezierPath(roundedRect: NSRect(x: track.minX, y: track.minY, width: x - track.minX, height: 4), xRadius: 2, yRadius: 2).fill()
         NSBezierPath(ovalIn: NSRect(x: x - 6, y: bounds.midY - 6, width: 12, height: 12)).fill()
     }

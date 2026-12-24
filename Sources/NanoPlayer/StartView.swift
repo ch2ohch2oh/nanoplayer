@@ -19,16 +19,15 @@ final class StartView: NSView {
     }
     required init?(coder: NSCoder) { fatalError() }
 
-    /// Night-blue dunes, back to front. Heights are for a window 450 points tall.
+    /// Black dunes with a trace of warmth, back to front. Heights are for a window 450 points tall.
     private static let dunes: [(height: CGFloat, swing: CGFloat, shift: CGFloat, color: NSColor)] = [
-        (150, 34, 0.4, NSColor(srgbRed: 0.169, green: 0.208, blue: 0.278, alpha: 0.5)),
-        (100, 28, 2.3, NSColor(srgbRed: 0.133, green: 0.165, blue: 0.224, alpha: 0.75)),
-        (52, 22, 4.4, NSColor(srgbRed: 0.094, green: 0.114, blue: 0.157, alpha: 0.95)),
+        (150, 34, 0.4, Theme.color(0x2A251C, 0.6)),
+        (100, 28, 2.3, Theme.color(0x221E17, 0.8)),
+        (52, 22, 4.4, Theme.color(0x191611, 0.95)),
     ]
     override var isOpaque: Bool { true }
     override func draw(_ dirty: NSRect) {
-        let night = NSColor(srgbRed: 0.106, green: 0.129, blue: 0.188, alpha: 1), ground = NSColor(srgbRed: 0.071, green: 0.082, blue: 0.114, alpha: 1)
-        NSGradient(starting: ground, ending: night)!.draw(in: bounds, angle: 90)
+        NSGradient(starting: Theme.black, ending: Theme.color(0x131211))!.draw(in: bounds, angle: 90)
         let w = bounds.width, k = bounds.height / 450
         for d in Self.dunes {
             let p = NSBezierPath()
@@ -42,7 +41,7 @@ final class StartView: NSView {
             NSGraphicsContext.saveGraphicsState()
             p.addClip()
             // Lit along the crest, melting into the ground below.
-            NSGradient(starting: d.color, ending: ground.withAlphaComponent(d.color.alphaComponent))!
+            NSGradient(starting: d.color, ending: Theme.black.withAlphaComponent(d.color.alphaComponent))!
                 .draw(from: NSPoint(x: 0, y: (d.height + d.swing) * k), to: NSPoint(x: 0, y: (d.height - 90) * k),
                       options: [.drawsBeforeStartingLocation, .drawsAfterEndingLocation])
             NSGraphicsContext.restoreGraphicsState()
@@ -69,7 +68,7 @@ final class StartView: NSView {
             addSubview(b)
             return b
         }
-                needsLayout = true
+        needsLayout = true
     }
 
     override func layout() {

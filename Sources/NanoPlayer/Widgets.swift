@@ -46,13 +46,21 @@ class Panel: NSView {
     }
 }
 
+/// Light gold on black. Gold marks what matters, such as your place in a file; text and icons stay white,
+/// so they are easy to see over any film.
 enum Theme {
-    static let surface = NSColor(srgbRed: 0.102, green: 0.11, blue: 0.13, alpha: 1)
-    static let quiet = NSColor(srgbRed: 0.741, green: 0.757, blue: 0.788, alpha: 1)
-    static let option = NSColor(srgbRed: 0.82, green: 0.831, blue: 0.855, alpha: 1)
-    static let panel = NSColor(srgbRed: 0.11, green: 0.125, blue: 0.153, alpha: 0.97)
-    static let window = NSColor(srgbRed: 0.09, green: 0.106, blue: 0.129, alpha: 1)
-    static let secondary = NSColor(srgbRed: 0.714, green: 0.737, blue: 0.776, alpha: 1)
+    static let gold = color(0xE8D3A6)
+    static let goldLit = color(0xF3E4C2)
+    static let black = color(0x090909)
+    static let surface = color(0x1B1A18)
+    static let panel = color(0x1D1B18, 0.97)
+    static let window = color(0x151412)
+    static let option = color(0xD5D0C7)
+    static let quiet = color(0xB9B3A8)
+    static let secondary = color(0xB5AFA4)
+    static func color(_ hex: Int, _ alpha: CGFloat = 1) -> NSColor {
+        NSColor(srgbRed: CGFloat(hex >> 16 & 255) / 255, green: CGFloat(hex >> 8 & 255) / 255, blue: CGFloat(hex & 255) / 255, alpha: alpha)
+    }
     static func font(_ size: CGFloat, _ weight: NSFont.Weight = .regular) -> NSFont {
         .monospacedDigitSystemFont(ofSize: size, weight: weight)
     }
@@ -151,7 +159,7 @@ final class FlatButton: NSButton {
             if active || lit { fill(.white.withAlphaComponent(active ? 0.16 : 0.06)) }
             (title as NSString).drawCentered(in: r, font: Theme.font(12, .medium), color: active || lit ? .white : Theme.option)
         case .solid:
-            fill(lit ? NSColor(white: 0.9, alpha: 1) : .white)
+            fill(lit ? Theme.goldLit : Theme.gold)
             (title as NSString).drawCentered(in: r, font: Theme.font(13, .semibold), color: Theme.window)
         case .row:
             if lit { fill(.white.withAlphaComponent(0.08)) }
@@ -173,7 +181,7 @@ final class FlatButton: NSButton {
                 textX = 10
                 let track = NSRect(x: r.maxX - 10 - 112 - 72, y: r.midY - 1.5, width: 72, height: 3)
                 NSColor.white.withAlphaComponent(0.25).setFill(); NSBezierPath(roundedRect: track, xRadius: 1.5, yRadius: 1.5).fill()
-                NSColor.white.setFill(); NSBezierPath(roundedRect: NSRect(x: track.minX, y: track.minY, width: 72 * progress, height: 3), xRadius: 1.5, yRadius: 1.5).fill()
+                Theme.gold.setFill(); NSBezierPath(roundedRect: NSRect(x: track.minX, y: track.minY, width: 72 * progress, height: 3), xRadius: 1.5, yRadius: 1.5).fill()
                 reserved = 112 + 72 - noteWidth
             }
             (note as NSString).draw(in: NSRect(x: right - noteWidth, y: y, width: noteWidth + 1, height: 18),
@@ -190,7 +198,7 @@ final class Shade: NSView {
     init(top: Bool) {
         super.init(frame: .zero)
         wantsLayer = true
-        let dark = NSColor(srgbRed: 0.03, green: 0.04, blue: 0.055, alpha: 1)
+        let dark = Theme.black
         gradient.colors = [0.7, 0.66, 0.58, 0.34, 0.13, 0.03, 0].map { dark.withAlphaComponent($0).cgColor }
         // Eased, so the fade has no visible edge.
         gradient.locations = [0, 0.3, 0.55, 0.7, 0.83, 0.93, 1]
@@ -217,7 +225,7 @@ final class Banner: NSView {
     init() {
         super.init(frame: .zero)
         wantsLayer = true
-        layer!.backgroundColor = NSColor(srgbRed: 0.08, green: 0.094, blue: 0.118, alpha: 0.92).cgColor
+        layer!.backgroundColor = Theme.window.withAlphaComponent(0.92).cgColor
         layer!.cornerRadius = 12
         addSubview(text); addSubview(button)
         alphaValue = 0

@@ -1,19 +1,16 @@
 import AppKit
 
-/// Artwork for music that has none: the app icon's low sun over dark water, under a sky picked by the album name.
+/// Artwork for music that has none: the app icon's low sun over black water, in a gold picked by the album name.
 /// Kept dim, so it is never the bright thing in a dark room.
 final class NoCoverView: NSView {
     /// Each pair runs from the top down.
     private struct Scene { let sky: [Int], water: [Int], sun: [Int] }
     private static let scenes = [
-        Scene(sky: [0x181E29, 0x283347], water: [0x171C27, 0x10141D], sun: [0xB8966F, 0xA68159]), // night blue
-        Scene(sky: [0x221A2A, 0x3D2A3B], water: [0x201925, 0x15111B], sun: [0xB58D7F, 0xA3776A]), // rose
-        Scene(sky: [0x142327, 0x223A3E], water: [0x132125, 0x0E181B], sun: [0xB09D74, 0x9E895F]), // sea green
-        Scene(sky: [0x1E1E31, 0x32324D], water: [0x1C1C2D, 0x131320], sun: [0xB59388, 0xA37B70]), // violet
+        Scene(sky: [0x0B0B0C, 0x1C1915], water: [0x100F0E, 0x080808], sun: [0xCDB88C, 0xA88F60]), // light gold
+        Scene(sky: [0x0B0A0A, 0x1E1816], water: [0x110F0E, 0x080807], sun: [0xCBAA92, 0xA78269]), // rose gold
+        Scene(sky: [0x0B0B0B, 0x1A1A17], water: [0x0F0F0E, 0x080808], sun: [0xC9C1A3, 0xA39A78]), // pale gold
+        Scene(sky: [0x0B0A08, 0x1E180F], water: [0x110F0B, 0x080706], sun: [0xC4A265, 0x9C7D45]), // old gold
     ]
-    private static func color(_ hex: Int, _ alpha: CGFloat = 1) -> CGColor {
-        CGColor(srgbRed: CGFloat(hex >> 16) / 255, green: CGFloat(hex >> 8 & 255) / 255, blue: CGFloat(hex & 255) / 255, alpha: alpha)
-    }
     private let sky = CAGradientLayer(), water = CAGradientLayer(), sun = CAGradientLayer()
     private let reflections = [CALayer(), CALayer()]
     private let name = label("", 22, .semibold, NSColor(white: 1, alpha: 0.94)), detail = label("", 13, .regular, NSColor(white: 1, alpha: 0.65))
@@ -42,12 +39,12 @@ final class NoCoverView: NSView {
         let key = (album.nonEmpty ?? artist.nonEmpty ?? title).unicodeScalars.reduce(0) { ($0 &* 31 &+ Int($1.value)) & 0xFFFFFF }
         let scene = Self.scenes[key % Self.scenes.count]
         CATransaction.begin(); CATransaction.setDisableActions(true)
-        sky.colors = scene.sky.map { Self.color($0) }
-        water.colors = scene.water.map { Self.color($0) }
+        sky.colors = scene.sky.map { Theme.color($0).cgColor }
+        water.colors = scene.water.map { Theme.color($0).cgColor }
         // Only the top half shows, so its shading ends at the horizon.
-        sun.colors = scene.sun.map { Self.color($0) }
+        sun.colors = scene.sun.map { Theme.color($0).cgColor }
         sun.locations = [0, 0.5]
-        for (l, alpha) in zip(reflections, [0.32, 0.16]) { l.backgroundColor = Self.color(scene.sun[1], alpha) }
+        for (l, alpha) in zip(reflections, [0.32, 0.16]) { l.backgroundColor = Theme.color(scene.sun[1], alpha).cgColor }
         CATransaction.commit()
         detail.stringValue = [artist, album].filter { !$0.isEmpty }.joined(separator: " · ")
         detail.isHidden = detail.stringValue.isEmpty

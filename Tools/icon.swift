@@ -1,4 +1,4 @@
-// Draws the app icon: a play mark as a low sun, the only warm thing in a night-blue scene.
+// Draws the app icon: a play mark as a low sun, light gold on black.
 // Usage: swift Tools/icon.swift Resources/AppIcon.icns
 import AppKit
 import SwiftUI
@@ -39,32 +39,32 @@ func icon(_ pixels: Int) -> CGImage {
 
     g.saveGState()
     g.setShadow(offset: CGSize(width: 0, height: -10 * k), blur: 24 * k, color: color(0, 0.3))
-    g.addPath(tile); g.setFillColor(color(0x1B2540)); g.fillPath()
+    g.addPath(tile); g.setFillColor(color(0x0B0B0C)); g.fillPath()
     g.restoreGState()
 
     g.addPath(tile); g.clip()
     // Sky and water never overlap, so no sky shows through at the bottom edge.
     g.saveGState()
     g.clip(to: CGRect(x: 0, y: horizon, width: 1024, height: 1024))
-    fade(g, [(924, color(0x222B3C)), (horizon, color(0x4C5C78))])
+    fade(g, [(924, color(0x0E0E0F)), (horizon, color(0x2B261D))])
 
     let mark = playMark(CGPoint(x: tiny ? 478 : 480, y: tiny ? 530 : 552), reach: tiny ? 310 : 256, corner: tiny ? 60 : 54)
     g.restoreGState()
 
     g.saveGState()
     g.clip(to: CGRect(x: 0, y: 0, width: 1024, height: horizon))
-    fade(g, [(horizon, color(0x1C2433)), (100, color(0x131925))])
+    fade(g, [(horizon, color(0x131210)), (100, color(0x090909))])
     if !tiny {
         for (y, width, alpha) in [(306, 250, 0.85), (254, 170, 0.6), (202, 92, 0.38)] as [(CGFloat, CGFloat, CGFloat)] {
             g.addPath(CGPath(roundedRect: CGRect(x: 512 - width / 2, y: y, width: width, height: 20), cornerWidth: 10, cornerHeight: 10, transform: nil))
-            g.setFillColor(color(0xFFCB8C, alpha)); g.fillPath()
+            g.setFillColor(color(0xDCC08A, alpha)); g.fillPath()
         }
     }
     g.restoreGState()
 
     g.saveGState()
     g.addPath(mark); g.clip()
-    fade(g, [(780, color(0xFFE3B8)), (330, color(0xFFCB8C))])
+    fade(g, [(780, color(0xF4E6C6)), (330, color(0xD6B87F))])
     g.restoreGState()
 
     // A thin edge of light.
