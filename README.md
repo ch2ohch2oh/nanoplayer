@@ -1,44 +1,67 @@
+<div align="center">
+
+<img src="docs/icon.png" width="112" alt="">
+
 # NanoPlayer
 
-A minimal video and audio player for macOS, built on [libmpv](https://mpv.io).
+Movies and music on your Mac. Nothing in the way.
 
-<img src="docs/film.png" width="800" alt="A film playing, with the controls showing along the bottom">
+**[Download for Mac](https://github.com/ch2ohch2oh/nanoplayer/releases/latest/download/NanoPlayer.zip)** · [Website](https://ch2ohch2oh.github.io/nanoplayer/)
 
-<img src="docs/music.png" width="392" alt="The music window with NanoPlayer's own cover: a gold sun over black water"> <img src="docs/mini.png" width="392" alt="The mini player: title, playback buttons and timeline">
+<sub>Free. For Apple silicon Macs with macOS 15 or later.</sub>
 
-<sub>The film and songs are made up.</sub>
+<br>
 
-## Build
+<img src="docs/film.png" width="820" alt="A film playing in NanoPlayer, with the controls along the bottom">
 
-Needs an Apple silicon Mac and Xcode. The first build downloads libmpv and its libraries.
+</div>
 
-    ./build.sh          # builds dist/NanoPlayer.app
-    ./build.sh --deps   # also downloads the newest libmpv again
-    swift test
+## What it does
 
-The app carries its own copy of libmpv and needs nothing else installed. `build.sh` uses
-Homebrew's libraries for macOS 15, so the app is built for macOS 15 and later.
+- **Plays nearly everything.** Drop in a file or a folder, or paste a link. Underneath is [mpv](https://mpv.io), one of the best players there is.
+- **Gets out of the way.** The controls appear when you move the pointer and leave when you don't.
+- **Remembers your place.** Stop a film halfway and it carries on from there next time.
+- **Handles subtitles.** Switch them, drop in your own, and adjust their timing and size.
+- **Shrinks for music.** Songs get a small window, and a mini player when you want even less.
 
-## Code
+<div align="center">
+<br>
 
-- `Sources/NanoCore`: plain logic with no interface
-- `Sources/Cmpv`: the few libmpv declarations the app uses
-- `Sources/NanoPlayer`
-  - `Player`: wraps mpv; all playback state lives here
-  - `PlayerView`: layout, menus, pointer and keyboard
-  - `StartView`, `NoCoverView`, `ControlBar`, `PlaylistPanel`, `HoverPreview`: the pieces on screen
-  - `Widgets`, `Menus`, `Icon`: buttons, messages, pop-up menus and icons they share
-  - `VideoView`, `Thumbnailer`: drawing frames and hover previews
-  - `Store`: recent files and where the app keeps its data
-  - `App`: window, menu bar and media keys
-- `Tools/icon.swift`: draws the app icon
-- `Tests/NanoCoreTests`: the plain logic
-- `Tests/NanoPlayerTests`: the app itself, playing sample files it makes, with no sound or window
+<img src="docs/music-and-mini.png" width="820" alt="The music window, and beside it the mini player">
 
-mpv options can go in `~/.config/nanoplayer/mpv.conf`.
+</div>
+
+## Install
+
+1. [Download NanoPlayer](https://github.com/ch2ohch2oh/nanoplayer/releases/latest/download/NanoPlayer.zip), unzip it and drag it to Applications.
+2. Open it. macOS will say it can't verify the app, because it isn't notarized by Apple. Close the message.
+3. Go to **System Settings > Privacy & Security**, scroll down and click **Open Anyway**.
+
+You only need to do this once for each version.
+
+## Shortcuts
+
+| Action | Keys |
+|---|---|
+| Play or pause | <kbd>Space</kbd> |
+| Play at double speed | Hold <kbd>Space</kbd> |
+| Back or forward 5 seconds | <kbd>←</kbd> <kbd>→</kbd> |
+| Volume | <kbd>↑</kbd> <kbd>↓</kbd> |
+| Slower or faster | <kbd>[</kbd> <kbd>]</kbd> |
+| Previous or next file | <kbd>B</kbd> <kbd>N</kbd> |
+| Next subtitles | <kbd>S</kbd> |
+| Full screen | <kbd>F</kbd> |
+| Mini player | <kbd>⇧</kbd> <kbd>⌘</kbd> <kbd>M</kbd> |
+| Stay on top of other windows | <kbd>T</kbd> |
+
+The menu bar has the rest. mpv options can go in `~/.config/nanoplayer/mpv.conf`.
+
+## Build it yourself
+
+You need Xcode. Run `./build.sh`, then open `dist/NanoPlayer.app`. There's more in [DEVELOPING.md](DEVELOPING.md).
 
 ## License
 
-The code here is under the [MIT license](LICENSE). The app that `build.sh` makes also contains
-mpv, FFmpeg and other libraries from Homebrew, some of them under the GPL, so sharing the built
-app means following their licenses too.
+NanoPlayer's code is under the [MIT license](LICENSE). The app you download also includes mpv, FFmpeg and other libraries, some under the GPL, so the app as a whole is shared under the [GPL, version 3](https://www.gnu.org/licenses/gpl-3.0.html). Every library's license and a link to its source are inside the app, in `Contents/Resources/Licenses`.
+
+<sub>The film and songs in the pictures are made up.</sub>

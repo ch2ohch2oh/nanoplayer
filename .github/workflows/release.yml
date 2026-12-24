@@ -114,7 +114,7 @@ jobs:
 
           You need to do this once for each version.
 
-          NanoPlayer's own code is under the MIT license. The app also contains mpv, FFmpeg and other libraries, some under the GPL. Their licenses and links to their source code are inside the app, in `Contents/Resources/Licenses`.
+          NanoPlayer's own code is under the MIT license. The app also contains mpv, FFmpeg and other libraries, some under the GPL, so the app as a whole is shared under the GPL, version 3. Every library's license and a link to its source are inside the app, in `Contents/Resources/Licenses`.
           NOTES
           gh release create "$TAG" NanoPlayer.zip --verify-tag \
             --title "NanoPlayer ${TAG#v}" --notes-file notes.md --generate-notes

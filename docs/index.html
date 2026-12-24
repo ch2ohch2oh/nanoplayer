@@ -63,7 +63,10 @@ dd{color:var(--soft)}
 
 .get{background:var(--gold);color:#151412}
 .get p{color:#4a4130}
-.get pre{width:min(100%,620px);margin:36px auto;padding:22px 24px;border-radius:14px;background:#151412;color:var(--gold);text-align:left;overflow-x:auto;font:15px/1.8 ui-monospace,Menlo,monospace}
+.get .btn{margin-top:36px;font-size:21px;padding:15px 34px}
+.first{max-width:560px;margin:clamp(48px,6vw,76px) auto 0;padding-top:32px;border-top:1px solid #c4ad7c;text-align:left}
+.first h3{font-size:21px;font-weight:600}.first p{font-size:17px;margin:8px 0 0}
+.first ol{padding-left:1.3em;margin-top:16px;font-size:17px}.first li{padding:4px 0 4px 4px}
 .get .btn{background:#151412;color:var(--gold)}.get .btn:hover{background:#2a261f}
 .get :focus-visible{outline-color:#151412}
 footer{display:flex;flex-wrap:wrap;gap:6px 28px;justify-content:center;padding:36px 20px;font-size:14px;color:var(--soft)}
@@ -134,17 +137,22 @@ footer a{color:inherit}
 </section>
 
 <section class="band get mid" id="get">
-  <h2>Free. And yours to change.</h2>
-  <p>There’s no download yet, so you build it yourself. You need an Apple silicon Mac with Xcode.</p>
-<pre tabindex="0" aria-label="Commands to build NanoPlayer">git clone https://github.com/ch2ohch2oh/nanoplayer
-cd nanoplayer
-./build.sh
-open dist/NanoPlayer.app</pre>
-  <a class="btn" href="https://github.com/ch2ohch2oh/nanoplayer">See the code on GitHub</a>
+  <h2>Free. And yours to keep.</h2>
+  <p>For Apple silicon Macs with macOS 15 or later.</p>
+  <a class="btn" href="https://github.com/ch2ohch2oh/nanoplayer/releases/latest/download/NanoPlayer.zip">Download for Mac</a>
+  <div class="first">
+    <h3>The first time you open it</h3>
+    <p>macOS will say it can’t verify NanoPlayer, because it isn’t notarized by Apple. You allow it once for each version.</p>
+    <ol>
+      <li>Unzip NanoPlayer and drag it to Applications.</li>
+      <li>Open it, then close the message.</li>
+      <li>In System Settings, choose Privacy &amp; Security, scroll down and click <b>Open Anyway</b>.</li>
+    </ol>
+  </div>
 </section>
 </main>
 
-<footer><span>MIT license</span><a href="https://mpv.io">Built on mpv</a><span>The film and songs shown are made up.</span></footer>
+<footer><a href="https://github.com/ch2ohch2oh/nanoplayer">Code on GitHub</a><span>MIT license</span><a href="https://mpv.io">Built on mpv</a><span>The film and songs shown are made up.</span></footer>
 
 <script>
 {
