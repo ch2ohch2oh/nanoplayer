@@ -122,6 +122,7 @@ final class PlayerView: NSView {
         bar.showsInfo = cover
         bar.slim = mini
         bar.more.isHidden = mini
+        if !mini { bar.pointed = nil }
         bar.needsLayout = true
         bottomShade.isHidden = !(mode == .video || cover)
         titleLabel.isHidden = !(mode == .video || mini)
@@ -343,7 +344,8 @@ final class PlayerView: NSView {
     }
 
     private func showPreview(_ at: (Double, CGFloat)?) {
-        guard let (t, x) = at, !panelOpen else { preview.isHidden = true; return }
+        bar.pointed = mini ? at?.0 : nil
+        guard let (t, x) = at, !panelOpen, !mini else { preview.isHidden = true; return }
         let picture = mode == .video && player.isLocal && player.videoSize.width > 0
         let chapter = player.chapters.last { $0.time <= t }?.title
         let k = window?.backingScaleFactor ?? 2

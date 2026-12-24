@@ -146,10 +146,13 @@ final class ControlBar: NSView, NSTextFieldDelegate {
     let loop = FlatButton(.icon, symbol: Icon.loop, size: 15, help: "Stop looping")
     let titleLabel = label("", 15, .semibold), artistLabel = label("", 13, .regular, NSColor(white: 0.86, alpha: 1))
     private let elapsed = FlatButton(.icon, help: "Go to time"), remaining = FlatButton(.icon, help: "Switch between remaining and total time")
-    private let elapsedLabel = label("0:00"), remainingLabel = label("0:00")
+    let elapsedLabel = label("0:00")
+    private let remainingLabel = label("0:00")
     private let timeField = NSTextField()
     private var showTotal = false
     private var shownTime = ""
+    /// The time under the pointer. The mini player shows it in place of the current time, as a bubble would cover the buttons.
+    var pointed: Double? { didSet { if pointed != oldValue { refreshTimes() } } }
 
     var onGoTo: (Double) -> Void = { _ in }
     var onMessage: (String) -> Void = { _ in }
@@ -189,7 +192,7 @@ final class ControlBar: NSView, NSTextFieldDelegate {
         elapsed.onClick = { [weak self] in self?.editTime() }
         volumeSlider.onRelease = { [weak self] in self?.syncHover() }
         remaining.onClick = { [weak self] in self?.showTotal.toggle(); self?.shownTime = ""; self?.refreshTimes() }
-        for v in [titleLabel, artistLabel, timeline, elapsed, remaining, elapsedLabel, remainingLabel, timeField, volume, volumeSlider, tracks, speedChip,
+        for v in [titleLabel, artistLabel, timeline, elapsed, remaining, elapsedLabel, remainingLabel, timeField, volume, tracks, speedChip, volumeSlider,
                   previous, play, next, loop, more, resize] as [NSView] { addSubview(v) }
     }
     required init?(coder: NSCoder) { fatalError() }
@@ -233,12 +236,13 @@ final class ControlBar: NSView, NSTextFieldDelegate {
 
     private func refreshTimes() {
         let t = timeline.time, d = timeline.duration
-        let text = TimeCode.format(t)
-        guard text + "/" + TimeCode.format(d) != shownTime else { return }
+        let text = TimeCode.format(pointed ?? t), key = text + (pointed == nil ? "/" : "·\(TimeCode.format(t))/") + TimeCode.format(d)
+        guard key != shownTime else { return }
         // A different length can need more or less room.
         if !shownTime.hasSuffix("/" + TimeCode.format(d)) { needsLayout = true }
-        shownTime = text + "/" + TimeCode.format(d)
+        shownTime = key
         elapsedLabel.stringValue = text
+        elapsedLabel.textColor = pointed == nil ? .white : Theme.gold
         remainingLabel.stringValue = showTotal ? TimeCode.format(d) : "-" + TimeCode.format(d - t)
     }
 
@@ -282,9 +286,12 @@ final class ControlBar: NSView, NSTextFieldDelegate {
         loop.isHidden = !looping || x - (more.isHidden ? 1 : 2) * (small + 6) - small < playbackEnd
         for b in [resize, more, loop] where !b.isHidden { x -= small; b.frame = NSRect(x: x, y: sy, width: small, height: small); x -= 6 }
         let chip = wide(speedChip)
-        speedChip.frame = NSRect(x: x - chip, y: sy, width: chip, height: small)
+        // Music has more on the right, so there the speed goes beside the speaker, and makes way for the volume slider.
+        speedChip.frame = NSRect(x: audio ? volume.frame.maxX + 2 : x - chip, y: sy, width: chip, height: small)
+        speedChip.alphaValue = audio && volumeSlider.isOpen ? 0 : 1
         // Hidden only if the words themselves would touch the playback buttons.
-        speedChip.isHidden = normalSpeed || speedChip.frame.minX + 8 * k < playbackEnd
+        let words = speedChip.frame.insetBy(dx: 8 * k, dy: 0)
+        speedChip.isHidden = normalSpeed || (audio ? words.maxX > (previous.isHidden ? play : previous).frame.minX : words.minX < playbackEnd)
 
         titleLabel.isHidden = !showsInfo
         artistLabel.isHidden = !showsInfo

@@ -165,6 +165,49 @@ final class AppTests: XCTestCase {
         XCTAssertEqual(app.window.frame.width, side)
     }
 
+    func testSpeedAndLoopBothShow() throws {
+        try open("music/1.wav")
+        try wait("the music window") { self.app.view.mode == .audio }
+        let bar = app.view.bar
+        player.setSpeed(1.25)
+        player.setEndMode(.loop)
+        try wait("the speed") { self.player.speed == 1.25 }
+        for _ in 0..<2 { // the full window, then the mini player
+            app.view.refresh()
+            app.view.layoutSubtreeIfNeeded()
+            XCTAssertFalse(bar.speedChip.isHidden)
+            XCTAssertFalse(bar.loop.isHidden)
+            XCTAssertLessThan(bar.speedChip.frame.maxX, bar.previous.frame.minX)
+            // The volume slider opens in the same place.
+            bar.openVolume(at: NSPoint(x: bar.volume.frame.midX, y: bar.volume.frame.midY))
+            XCTAssertEqual(bar.speedChip.alphaValue, 0)
+            bar.openVolume(at: nil)
+            XCTAssertEqual(bar.speedChip.alphaValue, 1)
+            app.toggleMini()
+        }
+        player.setSpeed(1)
+        try wait("normal speed") { self.player.speed == 1 }
+    }
+
+    func testPointingAtTheMiniTimeline() throws {
+        try open("music/1.wav")
+        try wait("the music window") { self.app.view.mode == .audio }
+        let bar = app.view.bar
+        app.toggleMini()
+        app.view.layoutSubtreeIfNeeded()
+        bar.timeline.onHover((42, 100))
+        XCTAssertEqual(bar.elapsedLabel.stringValue, "0:42")
+        XCTAssertEqual(bar.elapsedLabel.textColor, Theme.gold)
+        bar.timeline.onHover(nil)
+        XCTAssertNotEqual(bar.elapsedLabel.stringValue, "0:42")
+        XCTAssertEqual(bar.elapsedLabel.textColor, .white)
+
+        bar.timeline.onHover((42, 100))
+        app.toggleMini()
+        app.view.layoutSubtreeIfNeeded()
+        XCTAssertNotEqual(bar.elapsedLabel.stringValue, "0:42", "the full window has its bubble instead")
+    }
+
     func testMiniPlayerMovesTheWindowButtons() throws {
         let close = try XCTUnwrap(app.window.standardWindowButton(.closeButton))
         func spot() -> NSPoint { let p = close.convert(NSPoint(x: 0, y: close.bounds.midY), to: nil); return NSPoint(x: p.x, y: app.window.frame.height - p.y) }
