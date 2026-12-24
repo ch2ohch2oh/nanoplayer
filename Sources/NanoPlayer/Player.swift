@@ -180,8 +180,6 @@ final class Player {
         case MPV_EVENT_START_FILE:
             awaitingFirstFrame = true
             startingName = ((string("path") ?? "") as NSString).lastPathComponent
-            // Looping belongs to the file it was chosen for.
-            stopLooping()
             seekInFlight = false
             pendingSeek = nil
             time = 0; duration = 0; bufferedTo = 0; ended = false; videoSize = .zero
@@ -317,9 +315,10 @@ final class Player {
             return
         }
         savePosition(sync: true)
-        // A speed chosen for one lecture suits the next one, but not whatever else is opened later.
+        // A speed or loop chosen for one lecture or song suits the next one, but not whatever else is opened later.
         if !(url.map { Library.belongTogether($0, first) } ?? false) {
             if speedBeforeHold == nil { setSpeed(usualSpeed) } else { speedBeforeHold = usualSpeed }
+            stopLooping()
         }
         func name(_ u: URL) -> String { u.isFileURL ? u.path : u.absoluteString }
         commandSync("loadfile", name(first), "replace")

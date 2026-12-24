@@ -239,6 +239,22 @@ final class AppTests: XCTestCase {
         XCTAssertEqual(player.endMode, .stop)
     }
 
+    func testLoopingStaysInItsFolder() throws {
+        try open("music/1.wav")
+        try wait("both songs") { self.player.queue.count == 2 }
+        player.setEndMode(.loop)
+        player.next()
+        try wait("the next song") { self.player.url?.lastPathComponent == "2.wav" && self.player.time > 0 }
+        XCTAssertEqual(player.endMode, .loop)
+        XCTAssertEqual(player.string("loop-file"), "inf")
+        player.previous()
+        try wait("the first song") { self.player.url?.lastPathComponent == "1.wav" && self.player.time > 0 }
+        XCTAssertEqual(player.endMode, .loop)
+        try open("video/film.mp4")
+        XCTAssertEqual(player.endMode, .next)
+        XCTAssertEqual(player.string("loop-file"), "no")
+    }
+
     func testOpeningRightAfterClosing() throws {
         for i in 1...20 {
             player.close()
