@@ -67,7 +67,7 @@ final class PlayerView: NSView {
         bar.volumeSlider.onChange = { [weak self] in self?.player.setVolume($0) }
         bar.tracks.onClick = { [weak self] in self?.toggle(.tracks) }
         bar.more.onClick = { [weak self] in self?.toggle(.more) }
-        bar.fullscreen.onClick = { [weak self] in self?.onFullScreen() }
+        bar.resize.onClick = { [weak self] in guard let self else { return }; self.mode == .audio ? self.onMini() : self.onFullScreen() }
         bar.speedChip.onClick = { [weak self] in self?.player.setSpeed(1) }
         bar.loop.onClick = { [weak self] in self?.player.stopLooping(); self?.say("Loop off") }
         bar.onGoTo = { [weak self] in self?.player.seek(to: $0, exact: true) }
@@ -120,9 +120,13 @@ final class PlayerView: NSView {
         noCover.isHidden = mode != .audio || cover
         noCover.mini = mini
         bar.showsInfo = cover
+        bar.slim = mini
+        bar.more.isHidden = mini
+        bar.needsLayout = true
         bottomShade.isHidden = !(mode == .video || cover)
         titleLabel.isHidden = !(mode == .video || mini)
-        titleLabel.stringValue = mini && !player.artist.isEmpty ? "\(player.title) · \(player.artist)" : player.title
+        titleLabel.stringValue = player.title
+        needsLayout = true
     }
 
     func refresh() {
@@ -160,9 +164,15 @@ final class PlayerView: NSView {
         bar.frame = NSRect(x: 0, y: 0, width: b.width, height: h)
         bottomShade.frame = NSRect(x: 0, y: 0, width: b.width, height: h * 1.6)
         topShade.frame = NSRect(x: 0, y: b.height - 64, width: b.width, height: 64)
-        // Centered, except in the mini player: there the title needs all the room beside the window buttons.
-        titleLabel.alignment = mini ? .left : .center
-        titleLabel.frame = NSRect(x: mini ? 74 : 90, y: b.height - 25, width: max(0, b.width - (mini ? 90 : 180)), height: 17)
+        // Centered, with room for the window buttons on the left and as much on the right.
+        let side: CGFloat = mini ? 80 : 90
+        titleLabel.frame = NSRect(x: side, y: b.height - (mini ? Self.miniTitle + 8.5 : 25), width: max(0, b.width - 2 * side), height: 17)
+        if mini {
+            // The artist joins the title only when both fit.
+            titleLabel.stringValue = player.artist.isEmpty ? player.title : "\(player.title) · \(player.artist)"
+            if titleLabel.intrinsicContentSize.width > titleLabel.frame.width { titleLabel.stringValue = player.title }
+        }
+        placeWindowButtons()
         spinner.frame = NSRect(x: b.midX - 16, y: b.midY - 16, width: 32, height: 32)
         // Pop-ups open above the timeline, so it stays visible and usable.
         let panelY = bar.controlsHeight, room = b.height - panelY - 40
@@ -174,7 +184,7 @@ final class PlayerView: NSView {
         playlist.frame = mode == .audio
             ? NSRect(x: 8, y: 84, width: b.width - 16, height: b.height - 84 - 36)
             : NSRect(x: b.width - 336, y: panelY, width: 320, height: min(room, max(120, CGFloat(player.queue.count) * 30 + 50)))
-        banner.place(in: b, top: mini ? 4 : 44)
+        banner.place(in: b, top: mini ? 7 : 44)
         bar.layoutSubtreeIfNeeded()
         bar.syncHover()
     }
@@ -215,6 +225,29 @@ final class PlayerView: NSView {
         }
     }
 
+    // MARK: Window buttons
+
+    /// From the top of the mini player to the middle of its title and window buttons.
+    /// This leaves the three rows 37 points apart, with about as much space above them as below.
+    private static let miniTitle: CGFloat = 25
+    /// Where macOS puts them, noted before they are first moved.
+    private var usualButtons: (bar: CGFloat, spots: [NSPoint])?
+
+    /// The mini player has them level with its title and in line with the controls below.
+    func placeWindowButtons() {
+        guard !isFullScreen, mini || usualButtons != nil, let window else { return }
+        let buttons = [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton].compactMap { window.standardWindowButton($0) }
+        guard buttons.count == 3, let holder = buttons[0].superview?.superview, let frame = holder.superview else { return }
+        if usualButtons == nil { usualButtons = (holder.frame.height, buttons.map(\.frame.origin)) }
+        guard let usual = usualButtons else { return }
+        let height = mini ? 2 * Self.miniTitle : usual.bar
+        holder.frame = NSRect(x: 0, y: frame.bounds.height - height, width: frame.bounds.width, height: height)
+        for (b, spot) in zip(buttons, usual.spots) {
+            b.setFrameOrigin(mini ? NSPoint(x: 18 + spot.x - usual.spots[0].x, y: (height - b.frame.height) / 2) : spot)
+        }
+        if !mini { usualButtons = nil }
+    }
+
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
         trackingAreas.forEach(removeTrackingArea)
@@ -237,8 +270,6 @@ final class PlayerView: NSView {
     private var panelOpen: Bool { openMenu != nil || !playlist.isHidden }
 
     func toggle(_ m: Menu) {
-        // The mini player has no room for the pop-up, so it gets a real menu.
-        if mini { contextMenu()?.popUp(positioning: nil, at: NSPoint(x: bar.more.frame.minX, y: bar.more.frame.minY - 4), in: bar); return }
         // The playlist and chapters open from ⋯ too, so pressing it again closes them.
         let same = m == .more ? openMenu == .more || openMenu == .chapters || !playlist.isHidden : openMenu == m
         closePanels()

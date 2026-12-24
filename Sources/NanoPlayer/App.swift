@@ -63,6 +63,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             self.view.say(on ? "Staying on top" : "Normal window")
         }
     }
+    func windowDidResize(_ n: Notification) { view.placeWindowButtons() }
     func windowDidResignKey(_ n: Notification) { view.endSpace(toggle: false) }
     func windowDidEnterFullScreen(_ n: Notification) { view.needsLayout = true; view.wake() }
     func windowDidExitFullScreen(_ n: Notification) {

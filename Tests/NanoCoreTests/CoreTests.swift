@@ -28,15 +28,15 @@ final class CoreTests: XCTestCase {
             let r = MusicWindow.size(wanted: CGSize(width: w, height: h), start: s)
             return [r.width, r.height]
         }
-        let full = CGSize(width: 400, height: 400), mini = CGSize(width: 400, height: 114)
+        let full = CGSize(width: 400, height: 400), mini = CGSize(width: 400, height: 125)
         XCTAssertEqual(size(500, 400, from: full), [500, 500]) // side edge
         XCTAssertEqual(size(400, 460, from: full), [460, 460]) // bottom edge
         XCTAssertEqual(size(460, 450, from: full), [460, 460]) // corner
         XCTAssertEqual(size(250, 400, from: full), [320, 320])
         XCTAssertEqual(size(400, 230, from: full), [320, 320])
-        XCTAssertEqual(size(400, 150, from: full), [400, 114]) // short enough to become the mini player
-        XCTAssertEqual(size(200, 90, from: full), [320, 114])
-        XCTAssertEqual(size(520, 114, from: mini), [520, 114]) // stays mini, only wider
+        XCTAssertEqual(size(400, 150, from: full), [400, 125]) // short enough to become the mini player
+        XCTAssertEqual(size(200, 90, from: full), [320, 125])
+        XCTAssertEqual(size(520, 125, from: mini), [520, 125]) // stays mini, only wider
         XCTAssertEqual(size(400, 260, from: mini), [400, 400]) // tall enough to open up again
     }
 

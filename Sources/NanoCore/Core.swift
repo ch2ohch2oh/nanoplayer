@@ -32,7 +32,7 @@ public enum Resume {
 
 /// The music window is either a square, so covers are never cropped, or a slim mini player.
 public enum MusicWindow {
-    public static let smallest: CGFloat = 320, miniHeight: CGFloat = 114
+    public static let smallest: CGFloat = 320, miniHeight: CGFloat = 125
     private static let shortest: CGFloat = 200
 
     public static func isMini(height: CGFloat) -> Bool { height < shortest }

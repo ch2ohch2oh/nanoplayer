@@ -119,7 +119,7 @@ final class AppTests: XCTestCase {
         app.toggleMini()
         app.view.layoutSubtreeIfNeeded()
         XCTAssertTrue(app.view.mini)
-        XCTAssertEqual(app.window.frame.height, 114)
+        XCTAssertEqual(app.window.frame.height, 125)
         let items = app.contextMenu().items
         for title in ["Speed", "When This Ends", "Mini Player"] { XCTAssertTrue(items.contains { $0.title == title }, title) }
 
@@ -128,12 +128,55 @@ final class AppTests: XCTestCase {
         try wait("the video window") { self.app.view.mode == .video && self.app.window.frame.height > 200 }
         XCTAssertFalse(app.view.mini)
         try open("music/1.wav")
-        try wait("the mini player") { self.app.view.mode == .audio && self.app.window.frame.height == 114 }
+        try wait("the mini player") { self.app.view.mode == .audio && self.app.window.frame.height == 125 }
 
         app.toggleMini()
         app.view.layoutSubtreeIfNeeded()
         XCTAssertFalse(app.view.mini)
         XCTAssertEqual(app.window.frame.size, NSSize(width: side, height: side))
+    }
+
+    func testSizeButton() throws {
+        try open("music/1.wav")
+        try wait("the music window") { self.app.view.mode == .audio }
+        let bar = app.view.bar, side = app.window.frame.width
+        XCTAssertFalse(bar.resize.isHidden)
+        bar.resize.performClick(nil)
+        app.view.layoutSubtreeIfNeeded()
+        XCTAssertTrue(app.view.mini)
+        XCTAssertTrue(bar.more.isHidden)
+        XCTAssertGreaterThan(bar.play.frame.midY, bar.timeline.frame.midY)
+
+        // Looping shows wherever it fits.
+        for width in [400, 320] as [CGFloat] {
+            app.window.setContentSize(NSSize(width: width, height: app.window.frame.height))
+            player.setEndMode(.loop)
+            app.view.refresh()
+            app.view.layoutSubtreeIfNeeded()
+            XCTAssertFalse(bar.loop.isHidden)
+            XCTAssertGreaterThanOrEqual(bar.loop.frame.minX, bar.next.frame.maxX)
+        }
+        player.stopLooping()
+
+        bar.resize.performClick(nil)
+        app.view.layoutSubtreeIfNeeded()
+        XCTAssertFalse(app.view.mini)
+        XCTAssertFalse(bar.more.isHidden)
+        XCTAssertEqual(app.window.frame.width, side)
+    }
+
+    func testMiniPlayerMovesTheWindowButtons() throws {
+        let close = try XCTUnwrap(app.window.standardWindowButton(.closeButton))
+        func spot() -> NSPoint { let p = close.convert(NSPoint(x: 0, y: close.bounds.midY), to: nil); return NSPoint(x: p.x, y: app.window.frame.height - p.y) }
+        try open("music/1.wav")
+        try wait("the music window") { self.app.view.mode == .audio }
+        let usual = spot()
+        app.toggleMini()
+        app.view.layoutSubtreeIfNeeded()
+        XCTAssertEqual(spot(), NSPoint(x: 18, y: 25), "level with the title")
+        app.toggleMini()
+        app.view.layoutSubtreeIfNeeded()
+        XCTAssertEqual(spot(), usual, "back where macOS puts them")
     }
 
     func testPlaylistOpensUpTheMiniPlayer() throws {

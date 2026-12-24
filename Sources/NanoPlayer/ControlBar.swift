@@ -130,6 +130,7 @@ final class VolumeSlider: NSView {
 }
 
 /// Time row above, buttons below: sound on the left, playback in the middle, the rest on the right.
+/// The mini player has the buttons above, so its weight is in the middle, and leaves out ⋯.
 final class ControlBar: NSView, NSTextFieldDelegate {
     let timeline = TimelineView()
     let previous = FlatButton(.icon, symbol: "backward.end.fill", size: 15, help: "Previous (B)")
@@ -139,7 +140,8 @@ final class ControlBar: NSView, NSTextFieldDelegate {
     let volumeSlider = VolumeSlider()
     let tracks = FlatButton(.icon, symbol: Icon.captions, size: 14, help: "Subtitles and audio")
     let more = FlatButton(.icon, symbol: "ellipsis", size: 15, help: "More")
-    let fullscreen = FlatButton(.icon, symbol: "arrow.up.left.and.arrow.down.right", size: 14, help: "Full screen (F)")
+    /// Full screen for a video, the mini player for music.
+    let resize = FlatButton(.icon, symbol: "arrow.up.left.and.arrow.down.right", size: 14, help: "Full screen (F)")
     let speedChip = FlatButton(.chip, "1×", help: "Back to normal speed")
     let loop = FlatButton(.icon, symbol: Icon.loop, size: 15, help: "Stop looping")
     let titleLabel = label("", 15, .semibold), artistLabel = label("", 13, .regular, NSColor(white: 0.86, alpha: 1))
@@ -152,23 +154,25 @@ final class ControlBar: NSView, NSTextFieldDelegate {
     var onGoTo: (Double) -> Void = { _ in }
     var onMessage: (String) -> Void = { _ in }
     var onEditingEnded: () -> Void = {}
-    var audio = false
-    private var normalSpeed = true
+    var audio = false { didSet { if audio != oldValue { describeResize() } } }
+    private var normalSpeed = true, looping = false
     var showsInfo = false
     /// Everything grows in full screen, where people sit further back.
     var scale: CGFloat = 1 { didSet { if scale != oldValue { applyScale() } } }
-    var fullScreen = false {
-        didSet {
-            guard fullScreen != oldValue else { return }
-            fullscreen.symbol = fullScreen ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right"
-            fullscreen.describe(fullScreen ? "Exit full screen (F)" : "Full screen (F)")
-        }
+    /// The mini player's own arrangement, with smaller playback buttons.
+    var slim = false { didSet { if slim != oldValue { applyScale(); describeResize() } } }
+    var fullScreen = false { didSet { if fullScreen != oldValue { describeResize() } } }
+    /// The arrows point the way the window will go.
+    private func describeResize() {
+        let shrinks = audio ? !slim : fullScreen
+        resize.symbol = shrinks ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right"
+        resize.describe(audio ? (slim ? "Full window (⇧⌘M)" : "Mini player (⇧⌘M)") : fullScreen ? "Exit full screen (F)" : "Full screen (F)")
     }
     var isEditingTime: Bool { !timeField.isHidden }
     /// When the event that ended editing happened. A click elsewhere ends it before that click is delivered.
     private var editingEndedAt: TimeInterval?
     func endedEditing(with e: NSEvent) -> Bool { editingEndedAt == e.timestamp }
-    var height: CGFloat { controlsHeight + (showsInfo ? 48 : 0) }
+    var height: CGFloat { slim ? 90 : controlsHeight + (showsInfo ? 48 : 0) }
     /// The buttons and the timeline, without the song title above them.
     var controlsHeight: CGFloat { 82 * scale }
 
@@ -186,13 +190,13 @@ final class ControlBar: NSView, NSTextFieldDelegate {
         volumeSlider.onRelease = { [weak self] in self?.syncHover() }
         remaining.onClick = { [weak self] in self?.showTotal.toggle(); self?.shownTime = ""; self?.refreshTimes() }
         for v in [titleLabel, artistLabel, timeline, elapsed, remaining, elapsedLabel, remainingLabel, timeField, volume, volumeSlider, tracks, speedChip,
-                  previous, play, next, loop, more, fullscreen] as [NSView] { addSubview(v) }
+                  previous, play, next, loop, more, resize] as [NSView] { addSubview(v) }
     }
     required init?(coder: NSCoder) { fatalError() }
     override func mouseDown(with e: NSEvent) {}
 
     private func applyScale() {
-        let sizes: [(FlatButton, CGFloat)] = [(previous, 15), (play, 25), (next, 15), (volume, 14), (tracks, 14), (loop, 15), (more, 15), (fullscreen, 14)]
+        let sizes: [(FlatButton, CGFloat)] = [(previous, slim ? 13 : 15), (play, slim ? 20 : 25), (next, slim ? 13 : 15), (volume, 14), (tracks, 14), (loop, 15), (more, 15), (resize, 14)]
         for (b, s) in sizes { b.symbolSize = s * scale; b.needsDisplay = true }
         for l in [elapsedLabel, remainingLabel] { l.font = Theme.font(13 * scale) }
         timeField.font = Theme.font(13 * scale)
@@ -211,10 +215,10 @@ final class ControlBar: NSView, NSTextFieldDelegate {
         volume.describe(p.silent ? "Unmute (M)" : "Mute (M)")
         if !volumeSlider.dragging { volumeSlider.value = p.silent ? 0 : p.volume }
         tracks.isHidden = audio
-        fullscreen.isHidden = audio
+        more.isHidden = slim
         normalSpeed = abs(p.speed - 1) < 0.001
         speedChip.title = Speed.label(p.speed)
-        loop.isHidden = p.endMode != .loop
+        looping = p.endMode == .loop
         titleLabel.stringValue = p.title
         artistLabel.stringValue = p.artist
         timeline.chapters = p.chapters
@@ -241,7 +245,7 @@ final class ControlBar: NSView, NSTextFieldDelegate {
     override func layout() {
         super.layout()
         let k = scale, side: CGFloat = 16, w = bounds.width
-        let rowY = 8 * k, rowH = 44 * k, timeY = rowY + rowH, timeH = 26 * k
+        let rowH = 44 * k, timeH = 26 * k, rowY = slim ? 41 : 8 * k, timeY = slim ? 13 : rowY + rowH
         // Times start and end on the same edges as the icons below them, and take only the room
         // this file's longest time needs. Both sides match, so the line stays centered on Play.
         let edge = 17.5 + 8 * (k - 1)
@@ -273,11 +277,14 @@ final class ControlBar: NSView, NSTextFieldDelegate {
         if !tracks.isHidden { tracks.frame = NSRect(x: x, y: sy, width: small, height: small) }
         // What the ⋯ menu changed shows beside it.
         x = w - side + 6
-        for b in [fullscreen, more, loop] where !b.isHidden { x -= small; b.frame = NSRect(x: x, y: sy, width: small, height: small); x -= 6 }
+        let playbackEnd = (next.isHidden ? play : next).frame.maxX
+        // In the narrowest window there may be no room to show looping.
+        loop.isHidden = !looping || x - (more.isHidden ? 1 : 2) * (small + 6) - small < playbackEnd
+        for b in [resize, more, loop] where !b.isHidden { x -= small; b.frame = NSRect(x: x, y: sy, width: small, height: small); x -= 6 }
         let chip = wide(speedChip)
         speedChip.frame = NSRect(x: x - chip, y: sy, width: chip, height: small)
         // Hidden only if the words themselves would touch the playback buttons.
-        speedChip.isHidden = normalSpeed || speedChip.frame.minX + 8 * k < (next.isHidden ? play : next).frame.maxX
+        speedChip.isHidden = normalSpeed || speedChip.frame.minX + 8 * k < playbackEnd
 
         titleLabel.isHidden = !showsInfo
         artistLabel.isHidden = !showsInfo
