@@ -67,7 +67,7 @@ final class PlayerView: NSView {
         bar.volumeSlider.onChange = { [weak self] in self?.player.setVolume($0) }
         bar.tracks.onClick = { [weak self] in self?.toggle(.tracks) }
         bar.more.onClick = { [weak self] in self?.toggle(.more) }
-        bar.resize.onClick = { [weak self] in guard let self else { return }; self.mode == .audio ? self.onMini() : self.onFullScreen() }
+        bar.resize.onClick = { [weak self] in self?.onFullScreen() }
         bar.speedChip.onClick = { [weak self] in self?.player.setSpeed(1) }
         bar.loop.onClick = { [weak self] in self?.player.stopLooping(); self?.say("Loop off") }
         bar.onGoTo = { [weak self] in self?.player.seek(to: $0, exact: true) }
@@ -303,11 +303,12 @@ final class PlayerView: NSView {
             rows.append(MenuRows.segments([0.75, 1, 1.25, 1.5, 2].map { v in (Speed.label(v), abs(p.speed - v) < 0.001, { p.setSpeed(v) }) }, width: w - 12))
             rows.append(MenuRows.heading("When this ends", gap: 8))
             rows.append(MenuRows.segments(EndMode.allCases.map { e in (e.label, p.endMode == e, { p.setEndMode(e) }) }, width: w - 12))
-            let list = p.queue.count > 1, chapters = !p.chapters.isEmpty
-            rows.append((NSView(), list || chapters ? 4 : 6))
-            if list || chapters { rows.append(MenuRows.divider()) }
+            let list = p.queue.count > 1, chapters = !p.chapters.isEmpty, music = mode == .audio
+            rows.append((NSView(), list || chapters || music ? 4 : 6))
+            if list || chapters || music { rows.append(MenuRows.divider()) }
             if list { rows.append(MenuRows.item("Playlist", note: "\(p.queue.count) files", checkable: false, opens: true) { [weak self] in self?.togglePlaylist() }) }
             if chapters { rows.append(MenuRows.item("Chapters", note: p.chapterTitle ?? "", checkable: false, opens: true) { [weak self] in self?.show(.chapters) }) }
+            if music { rows.append(MenuRows.item("Mini Player", note: "⇧⌘M", checkable: false) { [weak self] in self?.closePanels(); self?.onMini() }) }
         case .chapters:
             rows.append(MenuRows.item("Back", goesBack: true) { [weak self] in self?.show(.more) })
             for (i, c) in p.chapters.enumerated() {

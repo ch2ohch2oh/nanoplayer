@@ -136,12 +136,14 @@ final class AppTests: XCTestCase {
         XCTAssertEqual(app.window.frame.size, NSSize(width: side, height: side))
     }
 
-    func testSizeButton() throws {
+    func testMiniPlayerFromTheMenu() throws {
         try open("music/1.wav")
         try wait("the music window") { self.app.view.mode == .audio }
         let bar = app.view.bar, side = app.window.frame.width
-        XCTAssertFalse(bar.resize.isHidden)
-        bar.resize.performClick(nil)
+        XCTAssertTrue(bar.resize.isHidden, "full screen is for video")
+        app.view.toggle(.more)
+        app.view.layoutSubtreeIfNeeded()
+        try XCTUnwrap(row("Mini Player")).performClick(nil)
         app.view.layoutSubtreeIfNeeded()
         XCTAssertTrue(app.view.mini)
         XCTAssertTrue(bar.more.isHidden)
@@ -158,11 +160,72 @@ final class AppTests: XCTestCase {
         }
         player.stopLooping()
 
-        bar.resize.performClick(nil)
+        // There is no ⋯ there; the green button is one of the ways back.
+        XCTAssertFalse(app.windowShouldZoom(app.window, toFrame: .zero))
         app.view.layoutSubtreeIfNeeded()
         XCTAssertFalse(app.view.mini)
         XCTAssertFalse(bar.more.isHidden)
         XCTAssertEqual(app.window.frame.width, side)
+
+        try open("video/film.mp4")
+        try wait("the video window") { self.app.view.mode == .video }
+        XCTAssertFalse(bar.resize.isHidden)
+        app.view.toggle(.more)
+        XCTAssertNil(row("Mini Player"))
+    }
+    /// A row of the open pop-up.
+    private func row(_ title: String) -> FlatButton? {
+        func all(_ v: NSView) -> [NSView] { [v] + v.subviews.flatMap(all) }
+        return all(app.view).compactMap { $0 as? FlatButton }.first { $0.look == .row && $0.title == title }
+    }
+
+    /// With everything showing at once that can: a loop, a changed speed and very long times.
+    func testTheSmallestWindowsFitEverything() throws {
+        let bar = app.view.bar
+        func check(_ what: String, _ right: [NSView]) throws {
+            player.setEndMode(.loop)
+            player.setSpeed(0.75)
+            try wait("the speed") { self.player.speed == 0.75 }
+            app.view.refresh()
+            for sliding in [false, true] {
+                bar.openVolume(at: sliding ? NSPoint(x: bar.volume.frame.midX, y: bar.volume.frame.midY) : nil)
+                bar.timeline.update(time: 36000, duration: 72000, buffered: 0)
+                bar.needsLayout = true
+                app.view.layoutSubtreeIfNeeded()
+                // In music the speed makes way for the slider.
+                let left = [bar.volume] + (sliding ? [bar.volumeSlider] : []) + (bar.audio ? (sliding ? [] : [bar.speedChip]) : [bar.tracks])
+                let row = left + (player.queue.count > 1 ? [bar.previous, bar.play, bar.next] : [bar.play]) + right
+                for v in row { XCTAssertFalse(v.isHidden, "\(what): \(v.accessibilityLabel() ?? "")") }
+                for (a, b) in zip(row, row.dropFirst()) {
+                    XCTAssertLessThanOrEqual(a.frame.maxX, b.frame.minX, "\(what): \(a.accessibilityLabel() ?? "") and \(b.accessibilityLabel() ?? "")")
+                }
+                XCTAssertGreaterThanOrEqual(row.first!.frame.minX, 0)
+                XCTAssertLessThanOrEqual(row.last!.frame.maxX, bar.bounds.width)
+                XCTAssertGreaterThan(bar.timeline.frame.width, 100, what)
+            }
+            bar.openVolume(at: nil)
+            guard !bar.more.isHidden else { return }
+            app.view.toggle(.more)
+            app.view.layoutSubtreeIfNeeded()
+            let menu = try XCTUnwrap(app.view.subviews.compactMap { $0 as? MenuPanel }.first)
+            XCTAssertGreaterThanOrEqual(menu.frame.height, menu.wantedHeight, "\(what): the ⋯ menu")
+            app.view.closePanels()
+        }
+
+        try open("music/1.wav")
+        try wait("both songs") { self.player.queue.count == 2 && self.app.view.mode == .audio }
+        let side = app.window.minSize.width
+        app.window.setContentSize(NSSize(width: side, height: side))
+        try check("music", [bar.loop, bar.more])
+        app.toggleMini()
+        app.window.setContentSize(app.window.minSize)
+        try check("mini player", [bar.loop])
+        app.toggleMini()
+
+        try open("video/film.mp4")
+        try wait("the video window") { self.app.view.mode == .video && self.player.queue.count == 1 }
+        app.window.setContentSize(app.window.minSize)
+        try check("video", [bar.speedChip, bar.loop, bar.more, bar.resize])
     }
 
     func testSpeedAndLoopBothShow() throws {

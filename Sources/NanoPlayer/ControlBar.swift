@@ -140,7 +140,7 @@ final class ControlBar: NSView, NSTextFieldDelegate {
     let volumeSlider = VolumeSlider()
     let tracks = FlatButton(.icon, symbol: Icon.captions, size: 14, help: "Subtitles and audio")
     let more = FlatButton(.icon, symbol: "ellipsis", size: 15, help: "More")
-    /// Full screen for a video, the mini player for music.
+    /// Only for video. Music has no use for full screen, and the mini player is in the menus.
     let resize = FlatButton(.icon, symbol: "arrow.up.left.and.arrow.down.right", size: 14, help: "Full screen (F)")
     let speedChip = FlatButton(.chip, "1×", help: "Back to normal speed")
     let loop = FlatButton(.icon, symbol: Icon.loop, size: 15, help: "Stop looping")
@@ -157,19 +157,18 @@ final class ControlBar: NSView, NSTextFieldDelegate {
     var onGoTo: (Double) -> Void = { _ in }
     var onMessage: (String) -> Void = { _ in }
     var onEditingEnded: () -> Void = {}
-    var audio = false { didSet { if audio != oldValue { describeResize() } } }
+    var audio = false { didSet { if audio != oldValue { resize.isHidden = audio; needsLayout = true } } }
     private var normalSpeed = true, looping = false
     var showsInfo = false
     /// Everything grows in full screen, where people sit further back.
     var scale: CGFloat = 1 { didSet { if scale != oldValue { applyScale() } } }
     /// The mini player's own arrangement, with smaller playback buttons.
-    var slim = false { didSet { if slim != oldValue { applyScale(); describeResize() } } }
+    var slim = false { didSet { if slim != oldValue { applyScale() } } }
     var fullScreen = false { didSet { if fullScreen != oldValue { describeResize() } } }
     /// The arrows point the way the window will go.
     private func describeResize() {
-        let shrinks = audio ? !slim : fullScreen
-        resize.symbol = shrinks ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right"
-        resize.describe(audio ? (slim ? "Full window (⇧⌘M)" : "Mini player (⇧⌘M)") : fullScreen ? "Exit full screen (F)" : "Full screen (F)")
+        resize.symbol = fullScreen ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right"
+        resize.describe(fullScreen ? "Exit full screen (F)" : "Full screen (F)")
     }
     var isEditingTime: Bool { !timeField.isHidden }
     /// When the event that ended editing happened. A click elsewhere ends it before that click is delivered.
@@ -283,7 +282,8 @@ final class ControlBar: NSView, NSTextFieldDelegate {
         x = w - side + 6
         let playbackEnd = (next.isHidden ? play : next).frame.maxX
         // In the narrowest window there may be no room to show looping.
-        loop.isHidden = !looping || x - (more.isHidden ? 1 : 2) * (small + 6) - small < playbackEnd
+        let others = CGFloat([resize, more].filter { !$0.isHidden }.count)
+        loop.isHidden = !looping || x - others * (small + 6) - small < playbackEnd
         for b in [resize, more, loop] where !b.isHidden { x -= small; b.frame = NSRect(x: x, y: sy, width: small, height: small); x -= 6 }
         let chip = wide(speedChip)
         // Music has more on the right, so there the speed goes beside the speaker, and makes way for the volume slider.
