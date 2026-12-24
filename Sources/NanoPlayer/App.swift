@@ -126,7 +126,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         window.resizeIncrements = NSSize(width: 1, height: 1)
         window.collectionBehavior = view.mode == .audio ? .fullScreenNone : .fullScreenPrimary
         switch view.mode {
-        case .start: size = NSSize(width: 720, height: 450)
+        case .start: size = NSSize(width: 720, height: 480)
         case .audio: size = musicSize(mini: UserDefaults.standard.bool(forKey: "mini"))
         case .video:
             let v = player.videoSize

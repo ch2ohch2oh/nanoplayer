@@ -157,6 +157,33 @@ final class AppTests: XCTestCase {
         XCTAssertNotEqual(player.path, file("broken/2 good.wav").path)
     }
 
+    func testHistory() throws {
+        // A finished or short song counts as history too.
+        try open("music/1.wav")
+        try open("music/2.wav")
+        player.savePosition()
+        XCTAssertEqual(Store.forStart().prefix(2).map(\.path), [file("music/2.wav").path, file("music/1.wav").path])
+
+        // Six newer songs don't push out a half-watched film.
+        let songs = try (1...6).map { i in
+            let song = file("music/copy \(i).wav")
+            try FileManager.default.copyItem(at: file("music/1.wav"), to: song)
+            return song.path
+        }
+        defer { songs.forEach { try? FileManager.default.removeItem(atPath: $0) } }
+        let film = file("video/film.mp4").path
+        Store.recents = []
+        Store.touchRecent(path: film, title: "Film", progress: 0.5, duration: 60)
+        for s in songs { Store.touchRecent(path: s, title: "Song", progress: 0, duration: 60) }
+        Store.touchRecent(path: file("gone.mp4").path, title: "Gone", progress: 0.5, duration: 60)
+        XCTAssertEqual(Store.forStart().map(\.path), songs.reversed().prefix(4) + [film])
+    }
+
+    func testStartScreenNames() {
+        XCTAssertEqual(StartView.name("Into the tribe.mp4"), "Into the tribe")
+        XCTAssertEqual(StartView.name("Vol. 2"), "Vol. 2")
+    }
+
     func testHoldingSpace() throws {
         try open("music/1.wav")
         func space(_ type: NSEvent.EventType) -> NSEvent {

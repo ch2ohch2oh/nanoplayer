@@ -42,7 +42,7 @@ final class PlayerView: NSView {
     init(player: Player) {
         self.player = player
         video = VideoView(mpv: player.mpv)
-        super.init(frame: NSRect(x: 0, y: 0, width: 720, height: 450))
+        super.init(frame: NSRect(x: 0, y: 0, width: 720, height: 480))
         wantsLayer = true
         layer!.backgroundColor = NSColor.black.cgColor
         titleLabel.alignment = .center
