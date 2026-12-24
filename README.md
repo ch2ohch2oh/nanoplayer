@@ -30,3 +30,9 @@ libraries were built for. `build.sh` writes that version into the app.
 - `Tests/NanoPlayerTests`: the app itself, playing sample files it makes, with no sound or window
 
 mpv options can go in `~/.config/nanoplayer/mpv.conf`.
+
+## License
+
+The code here is under the [MIT license](LICENSE). The app that `build.sh` makes also contains
+mpv, FFmpeg and other libraries from Homebrew, some of them under the GPL, so sharing the built
+app means following their licenses too.
