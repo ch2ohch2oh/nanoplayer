@@ -316,7 +316,7 @@ final class Player {
             if subs.isEmpty, let folder = input.first { onEvent(.nothingToPlay(folder.lastPathComponent)) }
             return
         }
-        savePosition()
+        savePosition(sync: true)
         // A speed chosen for one lecture suits the next one, but not whatever else is opened later.
         if !(url.map { Library.belongTogether($0, first) } ?? false) {
             if speedBeforeHold == nil { setSpeed(usualSpeed) } else { speedBeforeHold = usualSpeed }
@@ -338,7 +338,8 @@ final class Player {
         for u in after.prefix(500) { commandSync("loadfile", u.path, "append") }
     }
 
-    func close() { savePosition(); command("stop") }
+    /// Waits for mpv, or a file opened right after this could overtake the stop and be closed by it.
+    func close() { savePosition(sync: true); commandSync("stop") }
 
     /// Remembers where we are, unless we've barely started or are basically done.
     func savePosition(sync: Bool = false) {

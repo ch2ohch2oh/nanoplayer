@@ -239,6 +239,14 @@ final class AppTests: XCTestCase {
         XCTAssertEqual(player.endMode, .stop)
     }
 
+    func testOpeningRightAfterClosing() throws {
+        for i in 1...20 {
+            player.close()
+            player.close()
+            try open("music/\(1 + i % 2).wav")
+        }
+    }
+
     func testBrokenFileStartsNothingElse() throws {
         player.open([file("broken/1 bad.mp4")])
         try wait("the error") { Self.messages.contains { if case .failed = $0 { return true }; return false } }
