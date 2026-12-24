@@ -65,6 +65,10 @@ final class AppTests: XCTestCase {
         player.open([file(name)])
         try wait("\(name) to play", line: line) { self.player.path == self.file(name).path && self.player.isPlaying && self.player.time > 0 }
     }
+    private func space(_ type: NSEvent.EventType) -> NSEvent {
+        NSEvent.keyEvent(with: type, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil,
+                         characters: " ", charactersIgnoringModifiers: " ", isARepeat: false, keyCode: 49)!
+    }
     private func shot() throws -> String? {
         Self.messages = []
         player.screenshot()
@@ -186,15 +190,40 @@ final class AppTests: XCTestCase {
 
     func testHoldingSpace() throws {
         try open("music/1.wav")
-        func space(_ type: NSEvent.EventType) -> NSEvent {
-            NSEvent.keyEvent(with: type, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil,
-                             characters: " ", charactersIgnoringModifiers: " ", isARepeat: false, keyCode: 49)!
-        }
         app.view.keyDown(with: space(.keyDown))
         try wait("double speed") { self.player.speed == 2 }
         app.view.keyUp(with: space(.keyUp))
         try wait("normal speed") { self.player.speed == 1 }
         XCTAssertTrue(player.isPlaying, "letting go must not pause")
+    }
+
+    func testHoldingSpaceIntoAnotherFolder() throws {
+        try open("music/1.wav")
+        player.setSpeed(1.5)
+        try wait("the speed") { self.player.speed == 1.5 }
+        app.view.keyDown(with: space(.keyDown))
+        try wait("double speed") { self.player.speed == 2 }
+        try open("video/film.mp4")
+        XCTAssertEqual(player.speed, 2, "Space is still held")
+        app.view.keyUp(with: space(.keyUp))
+        try wait("the usual speed, not the last folder's") { self.player.speed == 1 }
+        XCTAssertTrue(player.isPlaying)
+    }
+
+    func testFolderWithNothingToPlay() throws {
+        let folder = file("papers")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try Data("x".utf8).write(to: folder.appendingPathComponent("notes.txt"))
+        func told() -> Bool { Self.messages.contains { if case .nothingToPlay("papers") = $0 { return true }; return false } }
+        player.open([folder])
+        XCTAssertTrue(told())
+
+        // Adding it to the playlist says so too, and leaves what is playing alone.
+        try open("music/1.wav")
+        Self.messages = []
+        player.insert([folder], at: 0)
+        XCTAssertTrue(told())
+        XCTAssertTrue(player.isPlaying)
     }
 
     // MARK: Sample files

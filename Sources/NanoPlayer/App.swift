@@ -88,7 +88,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     }
 
     private func fitting(_ s: NSSize) -> NSSize {
-        guard !MusicWindow.isMini(height: s.height), let room = (window.screen ?? NSScreen.main)?.visibleFrame else { return s }
+        guard !MusicWindow.isMini(height: s.height) else { return s }
         let side = min(s.width, room.width, room.height)
         return NSSize(width: side, height: side)
     }
@@ -111,8 +111,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         rememberMusicSize()
     }
 
+    /// The space windows can use. With no display connected there is no screen to ask, so assume a small one.
+    private var room: NSRect { (window.screen ?? NSScreen.main)?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1280, height: 800) }
+
     private func move(to frame: NSRect) {
-        let screen = (window.screen ?? NSScreen.main!).visibleFrame
+        let screen = room
         var f = frame
         f.origin.x = max(screen.minX, min(f.minX, screen.maxX - f.width))
         f.origin.y = max(screen.minY, min(f.minY, screen.maxY - f.height))
@@ -121,7 +124,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
 
     private func sizeWindow() {
         guard !view.isFullScreen else { frameAfterFullScreen = true; return }
-        let screen = (window.screen ?? NSScreen.main!).visibleFrame
+        let screen = room
         var size: NSSize
         window.resizeIncrements = NSSize(width: 1, height: 1)
         window.collectionBehavior = view.mode == .audio ? .fullScreenNone : .fullScreenPrimary
@@ -167,6 +170,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         case .resumed(let t):
             view.say("Resumed at \(TimeCode.format(t))", button: "Start over", seconds: 6) { [weak self] in self?.player.seek(to: 0, exact: true) }
         case .failed(let name): view.say("Can’t play \(name)", seconds: 4)
+        case .nothingToPlay(let name): view.say("Nothing to play in “\(name)”", seconds: 4)
         case .screenshot(let folder): view.say(folder.map { "Screenshot saved to \($0)" } ?? "Couldn’t save the screenshot", seconds: folder == nil ? 4 : 1.3)
         case .closed:
             // The path is briefly empty between two files too.

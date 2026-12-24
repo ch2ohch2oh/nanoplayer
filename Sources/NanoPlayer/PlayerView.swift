@@ -25,7 +25,7 @@ final class PlayerView: NSView {
 
     private var pressEvent: NSEvent?, pressConsumed = false
     private var pendingClick: DispatchWorkItem?
-    private var spaceTimer: DispatchWorkItem?, spaceDown = false, speedBeforeHold: Double?
+    private var spaceTimer: DispatchWorkItem?, spaceDown = false
     private var scrollAxis: NSUserInterfaceLayoutOrientation?, scrollStart = 0.0, scrollTravel: CGFloat = 0, scrollDuck: CGFloat = 0
 
     var onOpenPanel: () -> Void = {}
@@ -398,8 +398,7 @@ final class PlayerView: NSView {
             spaceDown = true
             let work = DispatchWorkItem { [weak self] in
                 guard let self, self.spaceDown else { return }
-                self.speedBeforeHold = self.player.speed
-                self.player.setSpeed(2)
+                self.player.holdSpeed(2)
                 self.player.play()
                 self.say("Playing at 2×", seconds: .infinity)
             }
@@ -418,7 +417,7 @@ final class PlayerView: NSView {
         guard spaceDown else { return }
         spaceDown = false
         spaceTimer?.cancel()
-        if let s = speedBeforeHold { player.setSpeed(s); speedBeforeHold = nil; banner.dismiss() } else if toggle { player.togglePause() }
+        if player.releaseSpeed() { banner.dismiss() } else if toggle { player.togglePause() }
     }
 
     /// Runs a single-key command. The menu bar uses the same keys.

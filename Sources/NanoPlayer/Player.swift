@@ -47,7 +47,7 @@ func withArgv<R>(_ args: [String], _ body: (UnsafeMutablePointer<UnsafePointer<C
 /// Owns the mpv core. All state here is a mirror of mpv's, refreshed from its events.
 @MainActor
 final class Player {
-    enum Event { case time, state, tracks, queue, loading, loaded, resumed(Double), videoSize, closed, failed(String), screenshot(folder: String?) }
+    enum Event { case time, state, tracks, queue, loading, loaded, resumed(Double), videoSize, closed, failed(String), nothingToPlay(String), screenshot(folder: String?) }
 
     let mpv: OpaquePointer
     var onEvent: (Event) -> Void = { _ in }
@@ -97,6 +97,8 @@ final class Player {
     private var pendingSeek: (Double, Bool)?
     private var lastSaved = 0.0
     private var usualSpeed = 1.0
+    /// Set while Space is held for double speed: the speed to go back to.
+    private var speedBeforeHold: Double?
     private static let screenshotReply: UInt64 = 1
 
     init() {
@@ -311,11 +313,14 @@ final class Player {
         let media = Library.expand(input.filter { MediaKind.of($0) != .subtitle })
         guard let first = media.first else {
             if hasFile { subs.forEach { command("sub-add", $0.path, "select") } }
+            if subs.isEmpty, let folder = input.first { onEvent(.nothingToPlay(folder.lastPathComponent)) }
             return
         }
         savePosition()
         // A speed chosen for one lecture suits the next one, but not whatever else is opened later.
-        if !(url.map { Library.belongTogether($0, first) } ?? false) { setSpeed(usualSpeed) }
+        if !(url.map { Library.belongTogether($0, first) } ?? false) {
+            if speedBeforeHold == nil { setSpeed(usualSpeed) } else { speedBeforeHold = usualSpeed }
+        }
         func name(_ u: URL) -> String { u.isFileURL ? u.path : u.absoluteString }
         commandSync("loadfile", name(first), "replace")
         awaitingNeighbours = media.count == 1 && input.count == 1 && input[0] == first && first.isFileURL ? first : nil
@@ -396,6 +401,14 @@ final class Player {
         if volume < 1 { setVolume(50) } else { set("mute", muted ? "no" : "yes") }
     }
     func setSpeed(_ s: Double) { set("speed", String(s)) }
+    func holdSpeed(_ s: Double) { speedBeforeHold = speed; setSpeed(s) }
+    /// Returns false if no speed was being held.
+    func releaseSpeed() -> Bool {
+        guard let s = speedBeforeHold else { return false }
+        speedBeforeHold = nil
+        setSpeed(s)
+        return true
+    }
     func select(_ type: String, _ id: Int?) { set(type, id.map(String.init) ?? "no") }
     /// Reports back with a `screenshot` event: the folder the file is in, or nil if it couldn't be saved.
     func screenshot() { _ = withArgv(["screenshot", "subtitles"]) { mpv_command_async(mpv, Self.screenshotReply, $0) } }
@@ -426,7 +439,9 @@ final class Player {
     // MARK: Playlist editing
 
     func insert(_ urls: [URL], at i: Int) {
-        let media = Library.expand(urls.filter { MediaKind.of($0) != .subtitle })
+        let wanted = urls.filter { MediaKind.of($0) != .subtitle }
+        let media = Library.expand(wanted)
+        if media.isEmpty, let folder = wanted.first { onEvent(.nothingToPlay(folder.lastPathComponent)) }
         for (n, u) in media.enumerated() {
             command("loadfile", u.isFileURL ? u.path : u.absoluteString, "insert-at", String(i + n))
         }
