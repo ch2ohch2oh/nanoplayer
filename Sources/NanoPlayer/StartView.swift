@@ -4,9 +4,9 @@ import NanoCore
 /// What you see before anything is open.
 final class StartView: NSView {
     private let heading = label("Drop something to play", 26, .bold)
-    private let hint = label("Videos, songs or whole folders. Paste a link with ⌘V.", 13, .regular, Theme.secondary)
+    private let hint = label("Videos, songs or whole folders. Paste a link with ⌘V.", 13, .regular, Theme.quiet)
     private let openButton = FlatButton(.solid, "Open File…  ⌘O", help: "Open file")
-    private let recentLabel = label("Recent", 12, .semibold, Theme.secondary)
+    private let recentLabel = label("Recent", 12, .semibold, Theme.quiet)
     private var rows: [FlatButton] = []
     var onOpen: () -> Void = {}
     var onResume: (URL) -> Void = { _ in }
@@ -19,15 +19,15 @@ final class StartView: NSView {
     }
     required init?(coder: NSCoder) { fatalError() }
 
-    /// Black dunes with a trace of warmth, back to front. Heights are for a window 450 points tall.
+    /// Black dunes, back to front. Heights are for a window 450 points tall.
     private static let dunes: [(height: CGFloat, swing: CGFloat, shift: CGFloat, color: NSColor)] = [
-        (150, 34, 0.4, Theme.color(0x2A251C, 0.6)),
-        (100, 28, 2.3, Theme.color(0x221E17, 0.8)),
-        (52, 22, 4.4, Theme.color(0x191611, 0.95)),
+        (150, 34, 0.4, Theme.color(0x242424, 0.6)),
+        (100, 28, 2.3, Theme.color(0x1E1E1E, 0.8)),
+        (52, 22, 4.4, Theme.color(0x161616, 0.95)),
     ]
     override var isOpaque: Bool { true }
     override func draw(_ dirty: NSRect) {
-        NSGradient(starting: Theme.black, ending: Theme.color(0x131211))!.draw(in: bounds, angle: 90)
+        NSGradient(starting: Theme.black, ending: Theme.color(0x121212))!.draw(in: bounds, angle: 90)
         let w = bounds.width, k = bounds.height / 450
         for d in Self.dunes {
             let p = NSBezierPath()

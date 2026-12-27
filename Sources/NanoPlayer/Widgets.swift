@@ -46,20 +46,28 @@ class Panel: NSView {
     }
 }
 
-/// Light gold on black. Gold marks what matters, such as your place in a file; text and icons stay white,
-/// so they are easy to see over any film.
+/// Brass on neutral black. Gold is the only color, and marks what matters: your place in a file, what is playing
+/// and what is chosen. Other text and icons stay white, so they are easy to see over any film.
 enum Theme {
-    static let gold = color(0xE8D3A6)
-    static let goldLit = color(0xF3E4C2)
-    static let black = color(0x090909)
-    static let surface = color(0x1B1A18)
-    static let panel = color(0x1D1B18, 0.97)
-    static let window = color(0x151412)
-    static let option = color(0xD5D0C7)
-    static let quiet = color(0xB9B3A8)
-    static let secondary = color(0xB5AFA4)
+    static let gold = color(0xEDBB4B)
+    static let goldLit = color(0xF6CF73)
+    static let black = color(0x0A0A0A)
+    static let surface = color(0x1A1A1B)
+    static let panel = color(0x1C1C1D, 0.97)
+    static let window = color(0x141415)
+    static let option = color(0xD0D0D2)
+    static let quiet = color(0xB4B4B6)
     static func color(_ hex: Int, _ alpha: CGFloat = 1) -> NSColor {
         NSColor(srgbRed: CGFloat(hex >> 16 & 255) / 255, green: CGFloat(hex >> 8 & 255) / 255, blue: CGFloat(hex & 255) / 255, alpha: alpha)
+    }
+    /// The unfilled part of a slider or progress bar. The dark base reaches a point past the edge,
+    /// so the bar keeps its shape and gold stands out even over a white scene.
+    static func drawTrack(_ r: NSRect) {
+        let radius = r.height / 2
+        NSColor.black.withAlphaComponent(0.45).setFill()
+        NSBezierPath(roundedRect: r.insetBy(dx: -1, dy: -1), xRadius: radius + 1, yRadius: radius + 1).fill()
+        NSColor.white.withAlphaComponent(0.22).setFill()
+        NSBezierPath(roundedRect: r, xRadius: radius, yRadius: radius).fill()
     }
     static func font(_ size: CGFloat, _ weight: NSFont.Weight = .regular) -> NSFont {
         .monospacedDigitSystemFont(ofSize: size, weight: weight)
@@ -170,7 +178,7 @@ final class FlatButton: NSButton {
                 img.draw(in: NSRect(x: x - img.size.width / 2, y: r.midY - img.size.height / 2, width: img.size.width, height: img.size.height),
                          from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
             }
-            if active { mark("checkmark", 10, 16, .white) } else if goesBack { mark("chevron.left", 10, 15, .white) }
+            if active { mark("checkmark", 10, 16, Theme.gold) } else if goesBack { mark("chevron.left", 10, 15, .white) }
             if opens { mark("chevron.right", 9, r.maxX - 13, Theme.quiet) }
             let right = r.maxX - (opens ? 22 : 10)
             let noteAttr: [NSAttributedString.Key: Any] = [.font: Theme.font(12), .foregroundColor: Theme.quiet]
@@ -180,7 +188,7 @@ final class FlatButton: NSButton {
             if let progress {
                 textX = 10
                 let track = NSRect(x: r.maxX - 10 - 112 - 72, y: r.midY - 1.5, width: 72, height: 3)
-                NSColor.white.withAlphaComponent(0.25).setFill(); NSBezierPath(roundedRect: track, xRadius: 1.5, yRadius: 1.5).fill()
+                Theme.drawTrack(track)
                 Theme.gold.setFill(); NSBezierPath(roundedRect: NSRect(x: track.minX, y: track.minY, width: 72 * progress, height: 3), xRadius: 1.5, yRadius: 1.5).fill()
                 reserved = 112 + 72 - noteWidth
             }

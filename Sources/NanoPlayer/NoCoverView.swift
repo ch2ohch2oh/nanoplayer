@@ -6,10 +6,10 @@ final class NoCoverView: NSView {
     /// Each pair runs from the top down.
     private struct Scene { let sky: [Int], water: [Int], sun: [Int] }
     private static let scenes = [
-        Scene(sky: [0x0B0B0C, 0x1C1915], water: [0x100F0E, 0x080808], sun: [0xCDB88C, 0xA88F60]), // light gold
-        Scene(sky: [0x0B0A0A, 0x1E1816], water: [0x110F0E, 0x080807], sun: [0xCBAA92, 0xA78269]), // rose gold
-        Scene(sky: [0x0B0B0B, 0x1A1A17], water: [0x0F0F0E, 0x080808], sun: [0xC9C1A3, 0xA39A78]), // pale gold
-        Scene(sky: [0x0B0A08, 0x1E180F], water: [0x110F0B, 0x080706], sun: [0xC4A265, 0x9C7D45]), // old gold
+        Scene(sky: [0x0B0B0B, 0x1B1B1B], water: [0x101010, 0x080808], sun: [0xC99A35, 0x9A7222]), // brass
+        Scene(sky: [0x0B0B0B, 0x1B1B1B], water: [0x101010, 0x080808], sun: [0xC98A5C, 0x9C6440]), // copper
+        Scene(sky: [0x0B0B0B, 0x1B1B1B], water: [0x101010, 0x080808], sun: [0xD0AE5A, 0xA08238]), // light brass
+        Scene(sky: [0x0B0B0B, 0x1B1B1B], water: [0x101010, 0x080808], sun: [0xB5822B, 0x86601C]), // old brass
     ]
     private let sky = CAGradientLayer(), water = CAGradientLayer(), sun = CAGradientLayer()
     private let reflections = [CALayer(), CALayer()]

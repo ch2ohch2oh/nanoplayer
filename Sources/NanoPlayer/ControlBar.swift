@@ -48,10 +48,10 @@ final class TimelineView: NSView {
             let a = x(t) + (i == 0 ? 0 : 1.5), b = last ? bounds.width : x(starts[i + 1]) - 1.5
             guard b > a else { continue }
             let seg = NSRect(x: a, y: y, width: b - a, height: h)
+            Theme.drawTrack(seg)
             NSGraphicsContext.saveGraphicsState()
             NSBezierPath(roundedRect: seg, xRadius: h / 2, yRadius: h / 2).addClip()
-            NSColor.white.withAlphaComponent(0.36).setFill(); seg.fill()
-            if drawn.1 > a { NSColor.white.withAlphaComponent(0.2).setFill(); NSRect(x: a, y: y, width: min(b, drawn.1) - a, height: h).fill(using: .sourceOver) }
+            if drawn.1 > a { NSColor.white.withAlphaComponent(0.14).setFill(); NSRect(x: a, y: y, width: min(b, drawn.1) - a, height: h).fill(using: .sourceOver) }
             if drawn.0 > a { Theme.gold.setFill(); NSRect(x: a, y: y, width: min(b, drawn.0) - a, height: h).fill() }
             NSGraphicsContext.restoreGraphicsState()
         }
@@ -112,8 +112,7 @@ final class VolumeSlider: NSView {
 
     override func draw(_ dirty: NSRect) {
         let x = track.minX + track.width * value / 100
-        NSColor.white.withAlphaComponent(0.36).setFill()
-        NSBezierPath(roundedRect: track, xRadius: 2, yRadius: 2).fill()
+        Theme.drawTrack(track)
         Theme.gold.setFill()
         NSBezierPath(roundedRect: NSRect(x: track.minX, y: track.minY, width: x - track.minX, height: 4), xRadius: 2, yRadius: 2).fill()
         NSBezierPath(ovalIn: NSRect(x: x - 6, y: bounds.midY - 6, width: 12, height: 12)).fill()

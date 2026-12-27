@@ -5,7 +5,7 @@ final class PlaylistPanel: Panel, NSTableViewDataSource, NSTableViewDelegate, NS
     private let field = NSSearchField()
     private let scroll = NSScrollView()
     private let table = NSTableView()
-    private let empty = label("No matches", 13, .regular, Theme.secondary)
+    private let empty = label("No matches", 13, .regular, Theme.quiet)
     private var all: [QueueEntry] = []
     private var shown: [Int] = []
     private static let rowType = NSPasteboard.PasteboardType("com.nanoplayer.row")
@@ -132,8 +132,9 @@ private final class PlaylistCell: NSTableCellView {
         name.stringValue = title
         name.toolTip = title
         name.font = Theme.font(13, current ? .semibold : .regular)
+        name.textColor = current ? Theme.gold : .white
         mark.isHidden = !current
-        mark.contentTintColor = .white
+        mark.contentTintColor = Theme.gold
         mark.symbolConfiguration = .init(pointSize: 9, weight: .bold)
         remove.onClick = onRemove
         remove.isHidden = true
@@ -148,7 +149,7 @@ private final class PlaylistCell: NSTableCellView {
     }
     override func draw(_ r: NSRect) {
         guard current || hovering else { return }
-        NSColor.white.withAlphaComponent(current ? 0.12 : 0.07).setFill()
+        (current ? Theme.gold.withAlphaComponent(0.13) : NSColor.white.withAlphaComponent(0.07)).setFill()
         NSBezierPath(roundedRect: bounds, xRadius: 8, yRadius: 8).fill()
     }
     override func updateTrackingAreas() {
