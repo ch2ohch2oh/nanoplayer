@@ -1,16 +1,9 @@
 import AppKit
 
-/// Artwork for music that has none: the app icon's low sun over black water, in a gold picked by the album name.
-/// Kept dim, so it is never the bright thing in a dark room.
+/// Artwork for music that has none: the app icon's low sun over black water, in a gold a step dimmer than the seek bar's.
 final class NoCoverView: NSView {
-    /// Each pair runs from the top down.
-    private struct Scene { let sky: [Int], water: [Int], sun: [Int] }
-    private static let scenes = [
-        Scene(sky: [0x0B0B0B, 0x1B1B1B], water: [0x101010, 0x080808], sun: [0xC99A35, 0x9A7222]), // brass
-        Scene(sky: [0x0B0B0B, 0x1B1B1B], water: [0x101010, 0x080808], sun: [0xC98A5C, 0x9C6440]), // copper
-        Scene(sky: [0x0B0B0B, 0x1B1B1B], water: [0x101010, 0x080808], sun: [0xD0AE5A, 0xA08238]), // light brass
-        Scene(sky: [0x0B0B0B, 0x1B1B1B], water: [0x101010, 0x080808], sun: [0xB5822B, 0x86601C]), // old brass
-    ]
+    /// From the top of the sun down to the horizon.
+    private static let gold = [0xDDAB40, 0xB08228]
     private let sky = CAGradientLayer(), water = CAGradientLayer(), sun = CAGradientLayer()
     private let reflections = [CALayer(), CALayer()]
     private let name = label("", 22, .semibold, NSColor(white: 1, alpha: 0.94)), detail = label("", 13, .regular, NSColor(white: 1, alpha: 0.65))
@@ -25,6 +18,12 @@ final class NoCoverView: NSView {
             g.startPoint = CGPoint(x: 0.5, y: 1)
             g.endPoint = CGPoint(x: 0.5, y: 0)
         }
+        sky.colors = [0x0B0B0B, 0x1B1B1B].map { Theme.color($0).cgColor }
+        water.colors = [0x101010, 0x080808].map { Theme.color($0).cgColor }
+        // Only the top half shows, so its shading ends at the horizon.
+        sun.colors = Self.gold.map { Theme.color($0).cgColor }
+        sun.locations = [0, 0.5]
+        for (l, alpha) in zip(reflections, [0.42, 0.22]) { l.backgroundColor = Theme.color(Self.gold[1], alpha).cgColor }
         // The water covers the lower half of the sun.
         for l in [sky, sun, water] + reflections { layer!.addSublayer(l) }
         name.maximumNumberOfLines = 3
@@ -36,16 +35,6 @@ final class NoCoverView: NSView {
 
     func show(title: String, artist: String, album: String) {
         self.title = title
-        let key = (album.nonEmpty ?? artist.nonEmpty ?? title).unicodeScalars.reduce(0) { ($0 &* 31 &+ Int($1.value)) & 0xFFFFFF }
-        let scene = Self.scenes[key % Self.scenes.count]
-        CATransaction.begin(); CATransaction.setDisableActions(true)
-        sky.colors = scene.sky.map { Theme.color($0).cgColor }
-        water.colors = scene.water.map { Theme.color($0).cgColor }
-        // Only the top half shows, so its shading ends at the horizon.
-        sun.colors = scene.sun.map { Theme.color($0).cgColor }
-        sun.locations = [0, 0.5]
-        for (l, alpha) in zip(reflections, [0.32, 0.16]) { l.backgroundColor = Theme.color(scene.sun[1], alpha).cgColor }
-        CATransaction.commit()
         detail.stringValue = [artist, album].filter { !$0.isEmpty }.joined(separator: " · ")
         detail.isHidden = detail.stringValue.isEmpty
         needsLayout = true
